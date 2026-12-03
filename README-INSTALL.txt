@@ -13,14 +13,16 @@ REQUIREMENTS
 - Skyrim Special Edition with SKSE (developed and tested on Skyrim SE 1.6.1170; other runtimes are untested).
 - 3BA body (the body shape must be named "3BA").
 - The HCBF-enabled FSMP build (hdtSMP64.dll), downloaded separately from
-  https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/hcbf-v0.2.17
+  https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/v4.1.1-ci-hcbf-0.2.17-44d5340
   (source: https://github.com/waniki239/hdtSMP64-HCBF, branch hcbf-integration; based on FSMP 4.1.1). Official FSMP and other FSMP forks (for example GPU builds) do NOT work:
   they lack the pre-skinning API HCBF needs. Mixing builds can crash the game.
 - HCBF and the FSMP build must be installed together (same release).
 
 INSTALL
 1. Delete old files first: WeightBodyVertexProbe.dll / .ini, Scripts\WBVPNative.pex (old name of this mod).
-2. Download hdtSMP64.dll from the FSMP release linked above and replace Data\SKSE\Plugins\hdtSMP64.dll with it.
+2. Download the zip from the FSMP release linked above. Either install it with your mod manager (FOMOD, pick your CPU variant),
+   or take raw-vs2022-windows-avx2\SKSE\Plugins\hdtsmp64.dll (AVX2 suits most CPUs; avx / avx512 / noavx also exist) and
+   use it as Data\SKSE\Plugins\hdtSMP64.dll, replacing the old one.
 3. Copy this release's SKSE\Plugins\HairCollisionBodyFollow.dll and HairCollisionBodyFollow.ini into Data\SKSE\Plugins.
 4. Scripts\HCBFNative.pex is optional (a Papyrus hook some MODs may call); HCBF works without any MOD.
 5. Start the game. Log: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log
@@ -61,14 +63,16 @@ _BDO_colHFullBDO / MidBDO / MiniBDO。対象はプレイヤーのみです。
 - SKSE 導入済みの Skyrim Special Edition（Skyrim SE 1.6.1170 で開発・確認。他のバージョンは未確認）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
 - HCBF 対応の FSMP（hdtSMP64.dll）。別途ダウンロードしてください:
-  https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/hcbf-v0.2.17
+  https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/v4.1.1-ci-hcbf-0.2.17-44d5340
   （ソース: https://github.com/waniki239/hdtSMP64-HCBF の hcbf-integration ブランチ。FSMP 4.1.1 ベース）公式の FSMP や、他のフォーク（GPU 版など）では動きません。HCBF が使う
   pre-skinning API が無いためです。組み合わせを間違えるとゲームがクラッシュすることがあります。
 - HCBF と FSMP は、同じリリースのものを必ず一緒に入れてください。
 
 導入
 1. 古いファイルを削除: WeightBodyVertexProbe.dll / .ini、Scripts\WBVPNative.pex（このMODの旧名称）
-2. 上記の FSMP リリースから hdtSMP64.dll をダウンロードし、Data\SKSE\Plugins\hdtSMP64.dll をそれに置き換えます。
+2. 上記の FSMP リリースの zip をダウンロードします。MOD マネージャーで入れる（FOMOD で CPU の種別を選ぶ）か、
+   zip 内の raw-vs2022-windows-avx2\SKSE\Plugins\hdtsmp64.dll（多くの CPU は AVX2。avx / avx512 / noavx もあります）を
+   Data\SKSE\Plugins\hdtSMP64.dll として置き、古いものと置き換えます。
 3. このリリースの SKSE\Plugins にある HairCollisionBodyFollow.dll と HairCollisionBodyFollow.ini を Data\SKSE\Plugins へコピーします。
 4. Scripts\HCBFNative.pex は任意です（MOD から呼べる Papyrus の関数）。MOD が無くても HCBF は動きます。
 5. ゲームを起動します。ログ: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log

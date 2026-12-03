@@ -1,10 +1,10 @@
 # リリース手順チェックリスト（HCBF v0.2.17）
 
-## 1. FSMP（フォーク）— DLL は `hdtSMP64-HCBF` のリポジトリで別に配る
-- [ ] `hdtSMP64-HCBF` の `hcbf-integration` を最新（a07d9b2 以降）にして、Release 構成でビルドする。
-- [ ] そのコミットで、フォークの Releases にタグ `hcbf-v0.2.17` を作り（公開する。下書きにしない）、`hdtSMP64.dll` を添付する。
-  GitHub が自動で付けるソース zip が対応ソースになる。説明には使ったコミットを書き、`LICENSE` / `EXCEPTIONS` も添付すると確実。
-- [ ] HCBF の文書（README-INSTALL / RELEASE-NOTES / README）のリンク先がこのリリースページであることを確認する。
+## 1. FSMP（フォーク）— 配布済み
+- [x] `hdtSMP64-HCBF` の `ci/hcbf-0.2.17` ブランチを push すると、GitHub Actions が 4 種類をビルドし、prerelease
+  `v4.1.1-ci-hcbf-0.2.17-44d5340` を作る（zip は FOMOD 形式。ソースはそのタグのソース zip）。実機で動作確認済み。
+- [ ] HCBF の文書（README / README-INSTALL / RELEASE-NOTES）のリンク先がこのリリースであることを確認する。
+- 次回以降: FSMP 側を更新したら、新しい `ci/…` ブランチを push して作り直す（対象パスのファイルを触るコミットが必要）。
 
 ## 2. HCBF 本体
 - [ ] ソースを新しい作業フォルダに展開し、古い `build` を削除する。

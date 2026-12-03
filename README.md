@@ -12,7 +12,7 @@ No MOD cooperation is needed: HCBF detects body changes by itself.
 - Skyrim SE / AE with SKSE (tested on 1.6.1170), 3BA body.
 - **The HCBF-enabled FSMP fork** [`waniki239/hdtSMP64-HCBF`](https://github.com/waniki239/hdtSMP64-HCBF)
   (FSMP 4.1.1 based, branch `hcbf-integration`, Plugin API 2.1.0). Download `hdtSMP64.dll` from its
-  [release page](https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/hcbf-v0.2.17) (source included there). HCBF and the FSMP fork of the same release must be used together.
+  [release page](https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/v4.1.1-ci-hcbf-0.2.17-44d5340) (source included there). HCBF and the FSMP fork of the same release must be used together.
   Official FSMP and other forks (e.g. GPU builds) do not provide the required pre-skinning API.
 
 ## Install
