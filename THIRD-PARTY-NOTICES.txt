@@ -11,10 +11,11 @@ Corresponding source of HCBF is included in this package under Source\HairCollis
 
 Third-party components
 ----------------------
-1. FSMP (hdtSMP64) - GNU GPL v3 with additional permissions (LICENSE and EXCEPTIONS shipped in FSMP\).
+1. FSMP (hdtSMP64) - GNU GPL v3 with additional permissions (LICENSE and EXCEPTIONS: fsmp-license\ in the source folder, and on the FSMP release page).
    - include/FSMP/PluginAPI.h is derived from FSMP's src/PluginAPI.h (the Plugin API header) and keeps its license.
-   - The FSMP DLL shipped in FSMP\ is a modified build of FSMP 4.1.1 by DaymareOn et al.; its corresponding source is
-     the repository named in FSMP\SOURCE.txt (and the source archive in FSMP\, when present).
+   - The HCBF-enabled FSMP DLL is distributed separately (not in this package), as a modified build of FSMP 4.1.1 by
+     DaymareOn et al.; its release page https://github.com/waniki239/hdtSMP64-HCBF/releases carries the DLL and the
+     corresponding source.
 2. CommonLibSSE-NG (build-time library, statically linked) - MIT License as published by its authors.
 3. spdlog, fmt, DirectXTK, DirectXMath (via vcpkg, statically linked) - MIT License as published by their authors.
 4. SKSE (Skyrim Script Extender) is loaded by the game; no SKSE code is redistributed in this package.

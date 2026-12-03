@@ -1,12 +1,10 @@
 # リリース手順チェックリスト（HCBF v0.2.17）
 
-## 1. FSMP（フォーク）
+## 1. FSMP（フォーク）— DLL は `hdtSMP64-HCBF` のリポジトリで別に配る
 - [ ] `hdtSMP64-HCBF` の `hcbf-integration` を最新（a07d9b2 以降）にして、Release 構成でビルドする。
-- [ ] 完成した `hdtSMP64.dll` を、このソースの `fsmp\hdtSMP64.dll` に置く（package.bat が同梱する）。
-- [ ] 使ったコミットのハッシュを控える（`SOURCE.txt` と配布ページの説明に書く）。
-- [ ] FSMP のソースを zip にして `fsmp\hdtSMP64-HCBF-source.zip` に置く（GitHub の該当コミットの「Download ZIP」でよい。package.bat が同梱する）。
-- [ ] （任意）フォークのリポジトリで、そのコミットに Releases からタグ（例: `hcbf-v0.2.17`）を作る。
-  GPL のため、配布する DLL に対応するソースを、誰でも取得できる状態にしておく。
+- [ ] そのコミットで、フォークの Releases にタグ `hcbf-v0.2.17` を作り（公開する。下書きにしない）、`hdtSMP64.dll` を添付する。
+  GitHub が自動で付けるソース zip が対応ソースになる。説明には使ったコミットを書き、`LICENSE` / `EXCEPTIONS` も添付すると確実。
+- [ ] HCBF の文書（README-INSTALL / RELEASE-NOTES / README）のリンク先がこのリリースページであることを確認する。
 
 ## 2. HCBF 本体
 - [ ] ソースを新しい作業フォルダに展開し、古い `build` を削除する。
@@ -16,9 +14,8 @@
   - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`（`Enabled=0` のみ）
   - `Scripts\HCBFNative.pex`、`Scripts\Source\HCBFNative.psc`
   - `README-INSTALL.txt`、`RELEASE-NOTES.md`
-  - `FSMP\SKSE\Plugins\hdtSMP64.dll`、`FSMP\LICENSE`、`FSMP\EXCEPTIONS`、`FSMP\SOURCE.txt`
+  - （FSMP の DLL は入れない。`fsmp\hdtSMP64.dll` を置いた場合だけ `FSMP\` に同梱される）
   - `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`Source\HairCollisionBodyFollow-source\`（HCBF のソース一式）
-  - （あれば）`FSMP\hdtSMP64-HCBF-source.zip`
 
 ## 3. 公開前の動作確認（配布 zip を、まっさらな環境に入れて）
 - [ ] 古い DLL / INI / PEX を全て削除してから、zip の内容だけを入れる。

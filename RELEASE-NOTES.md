@@ -11,7 +11,8 @@ First public release (formerly developed as WeightBodyVertexProbe / WBVP).
 
 ## Requirements
 - Skyrim SE + SKSE (tested on 1.6.1170), 3BA body.
-- HCBF-enabled FSMP (FSMP 4.1.1 based): `waniki239/hdtSMP64-HCBF`, branch `hcbf-integration`, Plugin API 2.1.0.
+- HCBF-enabled FSMP (FSMP 4.1.1 based, Plugin API 2.1.0), **downloaded separately**:
+  https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/hcbf-v0.2.17
   HCBF and FSMP of the same release must be used together.
 
 ## Notes for upgraders (from WBVP / earlier test builds)
