@@ -1,0 +1,9 @@
+# v0.2.16 RC1 Fix10 — cross-topology 3BA baseline recovery
+
+- Fix9 correctly selected the exact `3BA` Geometry, but a full Body rebuild could replace it with a different vertex count and triangle topology. The detached recovery path then rejected the old baseline and initialized the rebuilt mesh as a zero-displacement baseline, losing the body-growth delta.
+- Retain the detached 3BA baseline surface and, when a replacement exact `3BA` Geometry is found with incompatible topology, build a CPU-side triangle BVH over the old baseline surface.
+- Project every vertex of the new 3BA Geometry onto that old baseline surface. The projected points become the new mesh's rest/baseline positions; the existing `new current position - projected baseline` calculation supplies the transferred displacement. The new Geometry's own triangle topology is retained, and its new body generation forces FSMP mapping reconstruction.
+- Projection is accepted only when all points are finite and the measured mean, median, p95, and maximum distances stay within conservative limits (4.5, 4.0, 8.0, and 16.0 game units respectively). Otherwise the transfer is rejected and the previous safe fresh-baseline behavior remains.
+- Exact-topology recovery is unchanged. No detached NiAVObject/BSGeometry/Skin object is dereferenced; only copied CPU vertex and triangle arrays are used.
+- The BVH projection helper was isolated and compiled with a native C++20 test harness. Using the Fix8 3BA surface (10,573 vertices / 19,910 triangles) and the Fix9 rebuilt surface (18,436 vertices), it projected all 18,436 vertices successfully in about 50–70 ms. Observed distance statistics: mean 2.9039, median 1.9818, p95 7.3597, max 11.7648. These pass the configured acceptance limits.
+- Full plugin compilation was not performed because the Windows/MSVC + Skyrim SDK build environment is unavailable in this environment.

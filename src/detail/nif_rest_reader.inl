@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
+    // Engine-independent reader for the unmorphed ("rest") vertices of a skinned
+    // BSTriShape stored in a Skyrim SE NIF (Gamebryo 20.2.0.7, BS stream 100).
+    // Skinned body shapes keep their vertex data and triangles in NiSkinPartition.
+    // The reader works on a byte buffer only; the caller obtains the bytes through
+    // the game's resource system so BSA archives and loose-file overrides apply.
+    // Included by main.cpp inside the private namespace after Vec3/Triangle exist.
+
+    struct NifRestShape {
+        std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;
+        std::uint64_t triangleHash{0};
+        // False when the shape has several skin partitions: triangles/hash are then
+        // not provided (validation against the live Body relies on vertex count and
+        // edge-length ratios).
+        bool trianglesComplete{true};
+        std::uint32_t partitionCount{1};
+        // Multi-partition shapes: the file's vertex buffer is partition-0 local order
+        // (local k -> shape index vertexMap[k]) followed by vertices that partition 0
+        // does not contain. Only partition 0 can be placed in shape-wide order, so
+        // positions[] is valid where known[i] != 0. Empty known[] means all known.
+        std::vector<std::uint8_t> known;
+        std::size_t knownCount{0};
+    };
+
+    inline std::uint64_t HashTriangleList(const std::vector<Triangle>& triangles) noexcept
+    {
+        // FNV-1a 64 over little-endian uint32 triangle indices (a, b, c per triangle).
+        std::uint64_t hash = 14695981039346656037ULL;
+        const auto mix = [&hash](std::uint32_t value) {
+            for (int shift = 0; shift < 32; shift += 8) {
+                hash ^= static_cast<std::uint8_t>((value >> shift) & 0xFFu);
+                hash *= 1099511628211ULL;
+            }
+        };
+        for (const auto& triangle : triangles) {
+            mix(triangle.a);
+            mix(triangle.b);
+            mix(triangle.c);
+        }
+        return hash;
+    }
+
+    class NifByteReader {
+    public:
+        NifByteReader(const std::uint8_t* data, std::size_t size) noexcept : data_(data), size_(size) {}
+        bool ok() const noexcept { return ok_; }
+        std::size_t position() const noexcept { return position_; }
+        bool Seek(std::size_t position) noexcept
+        {
+            if (position > size_) return ok_ = false;
+            position_ = position;
+            return true;
+        }
+        bool Skip(std::uint64_t count) noexcept
+        {
+            if (!ok_ || count > size_ - position_) return ok_ = false;
+            position_ += static_cast<std::size_t>(count);
+            return true;
+        }
+        template <class T>
+        T Read() noexcept
+        {
+            T value{};
+            if (!ok_ || sizeof(T) > size_ - position_) {
+                ok_ = false;
+                return value;
+            }
+            std::memcpy(&value, data_ + position_, sizeof(T));
+            position_ += sizeof(T);
+            return value;
+        }
+        std::string ReadSizedString(std::uint32_t maxLength) noexcept
+        {
+            const auto length = Read<std::uint32_t>();
+            if (!ok_ || length > maxLength || length > size_ - position_) {
+                ok_ = false;
+                return {};
+            }
+            std::string text(reinterpret_cast<const char*>(data_ + position_), length);
+            position_ += length;
+            return text;
+        }
+        const std::uint8_t* Data() const noexcept { return data_; }
+        std::size_t Size() const noexcept { return size_; }
+
+    private:
+        const std::uint8_t* data_;
+        std::size_t size_;
+        std::size_t position_{0};
+        bool ok_{true};
+    };
+
+    // Returns false and fills `error` when the buffer is not a supported NIF or the
+    // named shape is absent. Single-partition shapes return shape-wide positions and
+    // triangles. Multi-partition shapes return positions only for the vertices that
+    // partition 0 contains (NifRestShape::known), without triangles.
+    inline bool ParseNifRestShape(const std::uint8_t* data,
+                                  std::size_t size,
+                                  std::string_view shapeName,
+                                  NifRestShape& out,
+                                  std::string& error)
+    {
+        out = {};
+        NifByteReader reader(data, size);
+        constexpr std::string_view kMagic = "Gamebryo File Format, Version 20.2.0.7\n";
+        if (size < kMagic.size() || std::memcmp(data, kMagic.data(), kMagic.size()) != 0) {
+            error = "not a Gamebryo 20.2.0.7 NIF";
+            return false;
+        }
+        reader.Seek(kMagic.size());
+        reader.Skip(4);                        // binary version
+        if (reader.Read<std::uint8_t>() != 1) { // little endian
+            error = "unsupported endianness";
+            return false;
+        }
+        reader.Skip(4);                        // user version
+        const auto blockCount = reader.Read<std::uint32_t>();
+        const auto userVersion2 = reader.Read<std::uint32_t>();
+        if (!reader.ok() || userVersion2 != 100 || blockCount == 0 || blockCount > 100000) {
+            error = "unsupported NIF stream version or block count";
+            return false;
+        }
+        for (int i = 0; i < 3; ++i) {          // author, process script, export script
+            const auto length = reader.Read<std::uint8_t>();
+            reader.Skip(length);
+        }
+        const auto typeCount = reader.Read<std::uint16_t>();
+        std::vector<std::string> types;
+        types.reserve(typeCount);
+        for (std::uint16_t i = 0; i < typeCount && reader.ok(); ++i)
+            types.push_back(reader.ReadSizedString(256));
+        std::vector<std::uint16_t> blockTypes(blockCount);
+        std::vector<std::uint32_t> blockSizes(blockCount);
+        for (auto& value : blockTypes) value = reader.Read<std::uint16_t>();
+        for (auto& value : blockSizes) value = reader.Read<std::uint32_t>();
+        const auto stringCount = reader.Read<std::uint32_t>();
+        reader.Skip(4);                        // max string length
+        if (!reader.ok() || stringCount > 100000) {
+            error = "corrupt NIF header";
+            return false;
+        }
+        std::vector<std::string> strings;
+        strings.reserve(stringCount);
+        for (std::uint32_t i = 0; i < stringCount && reader.ok(); ++i)
+            strings.push_back(reader.ReadSizedString(4096));
+        reader.Skip(4);                        // group count
+        if (!reader.ok()) {
+            error = "corrupt NIF header";
+            return false;
+        }
+
+        struct Block { std::string_view type; std::size_t offset; std::uint32_t size; };
+        std::vector<Block> blocks;
+        blocks.reserve(blockCount);
+        std::size_t offset = reader.position();
+        for (std::uint32_t i = 0; i < blockCount; ++i) {
+            if (blockTypes[i] >= types.size() || blockSizes[i] > size - offset) {
+                error = "corrupt NIF block table";
+                return false;
+            }
+            blocks.push_back({types[blockTypes[i]], offset, blockSizes[i]});
+            offset += blockSizes[i];
+        }
+
+        for (std::size_t i = 0; i < blocks.size(); ++i) {
+            if (blocks[i].type != "BSTriShape" || blocks[i].size < 4)
+                continue;
+            NifByteReader shape(data + blocks[i].offset, blocks[i].size);
+            const auto nameIndex = shape.Read<std::int32_t>();
+            if (nameIndex < 0 || static_cast<std::size_t>(nameIndex) >= strings.size() ||
+                strings[static_cast<std::size_t>(nameIndex)] != shapeName)
+                continue;
+
+            // The skin partition is the next NiSkinPartition block after this shape.
+            const Block* partitionBlock = nullptr;
+            for (std::size_t j = i + 1; j < blocks.size() && j <= i + 6; ++j) {
+                if (blocks[j].type == "NiSkinPartition") {
+                    partitionBlock = &blocks[j];
+                    break;
+                }
+                if (blocks[j].type == "BSTriShape")
+                    break;
+            }
+            if (!partitionBlock) {
+                error = "shape has no NiSkinPartition";
+                return false;
+            }
+
+            NifByteReader part(data + partitionBlock->offset, partitionBlock->size);
+            const auto partitionCount = part.Read<std::uint32_t>();
+            const auto dataSize = part.Read<std::uint32_t>();
+            const auto vertexSize = part.Read<std::uint32_t>();
+            part.Skip(8);                      // vertex descriptor
+            if (!part.ok() || partitionCount == 0 || partitionCount > 64 || vertexSize < 12 ||
+                vertexSize > 256 || dataSize == 0 || dataSize % vertexSize != 0) {
+                error = "unsupported skin partition layout";
+                return false;
+            }
+            const std::size_t vertexCount = dataSize / vertexSize;
+            const std::size_t vertexDataOffset = part.position();
+            if (!part.Skip(dataSize)) {
+                error = "truncated skin partition vertex data";
+                return false;
+            }
+            out.positions.resize(vertexCount);
+            for (std::size_t v = 0; v < vertexCount; ++v) {
+                float xyz[3];
+                std::memcpy(xyz, data + partitionBlock->offset + vertexDataOffset + v * vertexSize, sizeof(xyz));
+                out.positions[v] = {xyz[0], xyz[1], xyz[2]};
+            }
+
+            out.partitionCount = partitionCount;
+            const bool singlePartition = partitionCount == 1;
+            if (!singlePartition) {
+                // Walk every partition to prove the layout is understood (the walk must
+                // end exactly at the block end), keeping partition 0's vertexMap.
+                std::vector<std::uint16_t> map0;
+                std::uint32_t vertices0 = 0;
+                for (std::uint32_t p = 0; p < partitionCount; ++p) {
+                    const auto nv = part.Read<std::uint16_t>();
+                    const auto nt = part.Read<std::uint16_t>();
+                    const auto nbones = part.Read<std::uint16_t>();
+                    const auto nstrips = part.Read<std::uint16_t>();
+                    const auto nweights = part.Read<std::uint16_t>();
+                    part.Skip(2ull * nbones);
+                    const auto hasMap = part.Read<std::uint8_t>();
+                    if (!part.ok() || nstrips != 0 || nv == 0 || nv > vertexCount) {
+                        error = "unsupported multi-partition layout (strips or vertex counts)";
+                        return false;
+                    }
+                    if (hasMap) {
+                        if (p == 0) {
+                            map0.resize(nv);
+                            for (auto& v : map0) v = part.Read<std::uint16_t>();
+                            vertices0 = nv;
+                        } else {
+                            part.Skip(2ull * nv);
+                        }
+                    } else if (p == 0) {
+                        error = "partition 0 has no vertex map";
+                        return false;
+                    }
+                    const auto hasWeights = part.Read<std::uint8_t>();
+                    if (hasWeights) part.Skip(4ull * nweights * nv);
+                    const auto hasFaces = part.Read<std::uint8_t>();
+                    if (hasFaces) part.Skip(6ull * nt);
+                    const auto hasBoneIndices = part.Read<std::uint8_t>();
+                    if (hasBoneIndices) part.Skip(1ull * nweights * nv);
+                    part.Skip(2);              // LOD level, global vertex buffer flag
+                    part.Skip(8);              // vertex descriptor
+                    part.Skip(6ull * nt);      // triangle copy
+                    if (!part.ok()) {
+                        error = "truncated multi-partition data";
+                        return false;
+                    }
+                }
+                if (part.position() != partitionBlock->size) {
+                    error = "unrecognized multi-partition layout";
+                    return false;
+                }
+                if (vertices0 > vertexCount) {
+                    error = "partition 0 larger than the shape";
+                    return false;
+                }
+                std::vector<Vec3> shape(vertexCount);
+                out.known.assign(vertexCount, 0);
+                for (std::uint32_t k = 0; k < vertices0; ++k) {
+                    const auto s = map0[k];
+                    if (s >= vertexCount || out.known[s]) {
+                        error = "invalid partition 0 vertex map";
+                        return false;
+                    }
+                    shape[s] = out.positions[k];
+                    out.known[s] = 1;
+                }
+                out.positions = std::move(shape);
+                out.knownCount = vertices0;
+                out.triangles.clear();
+                out.triangleHash = 0;
+                out.trianglesComplete = false;
+                return true;
+            }
+
+            const auto partVertices = part.Read<std::uint16_t>();
+            const auto partTriangles = part.Read<std::uint16_t>();
+            const auto boneCount = part.Read<std::uint16_t>();
+            const auto stripCount = part.Read<std::uint16_t>();
+            const auto weightsPerVertex = part.Read<std::uint16_t>();
+            part.Skip(2ull * boneCount);
+            const auto hasVertexMap = part.Read<std::uint8_t>();
+            if (hasVertexMap) part.Skip(2ull * partVertices);
+            const auto hasWeights = part.Read<std::uint8_t>();
+            if (hasWeights) part.Skip(4ull * weightsPerVertex * partVertices);
+            part.Skip(2ull * stripCount);
+            const auto hasFaces = part.Read<std::uint8_t>();
+            if (!part.ok() || stripCount != 0 || !hasFaces || partVertices != vertexCount) {
+                error = "unsupported partition topology (strips or vertex-count mismatch)";
+                return false;
+            }
+            out.triangles.resize(partTriangles);
+            for (std::uint16_t t = 0; t < partTriangles; ++t) {
+                const auto a = part.Read<std::uint16_t>();
+                const auto b = part.Read<std::uint16_t>();
+                const auto c = part.Read<std::uint16_t>();
+                if (!part.ok() || a >= vertexCount || b >= vertexCount || c >= vertexCount) {
+                    error = "triangle index out of range";
+                    return false;
+                }
+                out.triangles[t] = {a, b, c};
+            }
+            out.triangleHash = HashTriangleList(out.triangles);
+            return true;
+        }
+        error = "shape not found";
+        return false;
+    }

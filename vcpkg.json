@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
+  "name": "hair-collision-body-follow",
+  "version-string": "0.2.17",
+  "dependencies": [
+    "directxmath",
+    "directxtk",
+    "fmt",
+    "spdlog"
+  ]
+}

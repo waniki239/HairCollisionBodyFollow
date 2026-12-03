@@ -1,0 +1,5 @@
+The FSMP (hdtSMP64) DLL shipped with HairCollisionBodyFollow is a modified build of FSMP 4.1.1.
+Corresponding source: https://github.com/waniki239/hdtSMP64-HCBF  branch hcbf-integration (commit a07d9b2 or later,
+use the commit named in the release notes).
+Upstream: https://github.com/DaymareOn/hdtSMP64  (base commit 2215ec3ba09adf0843a3291ed0437a6ca6d385e2)
+License: GNU GPL v3 with additional permissions, see LICENSE and EXCEPTIONS in this folder.

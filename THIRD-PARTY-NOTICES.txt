@@ -1,0 +1,23 @@
+HairCollisionBodyFollow (HCBF) - license and third-party notices
+================================================================
+
+HCBF is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License version 3 (GPL-3.0-only) as published by the Free Software Foundation. See LICENSE.
+Copyright (C) 2026 waniki239.
+HCBF is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Corresponding source of HCBF is included in this package under Source\HairCollisionBodyFollow-source.
+
+Third-party components
+----------------------
+1. FSMP (hdtSMP64) - GNU GPL v3 with additional permissions (LICENSE and EXCEPTIONS shipped in FSMP\).
+   - include/FSMP/PluginAPI.h is derived from FSMP's src/PluginAPI.h (the Plugin API header) and keeps its license.
+   - The FSMP DLL shipped in FSMP\ is a modified build of FSMP 4.1.1 by DaymareOn et al.; its corresponding source is
+     the repository named in FSMP\SOURCE.txt (and the source archive in FSMP\, when present).
+2. CommonLibSSE-NG (build-time library, statically linked) - MIT License as published by its authors.
+3. spdlog, fmt, DirectXTK, DirectXMath (via vcpkg, statically linked) - MIT License as published by their authors.
+4. SKSE (Skyrim Script Extender) is loaded by the game; no SKSE code is redistributed in this package.
+
+The license texts of components 2 and 3 are those in their upstream repositories / vcpkg packages used at build time.
+If you rebuild HCBF, keep their notices with your build.

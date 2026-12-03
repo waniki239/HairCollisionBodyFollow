@@ -1,0 +1,6 @@
+build/
+out/
+*.zip
+fsmp/hdtSMP64.dll
+fsmp/*.zip
+*.log

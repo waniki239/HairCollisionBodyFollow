@@ -1,0 +1,4 @@
+# v0.2.17-beta4-stage2c-fix4
+- Log reduction: with `[Diagnostics] Enabled=0` the plugin no longer writes the [WBVP][REST] candidate comparison and the three [WBVP][TIMING] lines (mapping-build, mapping-published, first-writeback). The first-writeback log (previously emitted from the FSMP physics callback) is now diagnostics-only, so it never runs there in normal use.
+- Always logged (unchanged): build tag, FSMP API connection, `[REST] baseline = ...` (once per body shape), rest-baseline-unavailable WARN, `FSMP mapping complete`, lifecycle events, warnings/errors.
+- Timing fix: `generationToPublishMs` / `generationToWritebackMs` removed. The generation timestamp is set when the body appears, long before FSMP's first capture (loading screens/menus), so it measured waiting, not processing (40-105 s in earlier logs). Remaining values (workerQueueMs, workerToPublishMs, bodySnapshotToPublishMs, publishToWritebackMs, mapping-build times) are processing times.

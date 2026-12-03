@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
+#include "REL/Relocation.h"
+#include "SKSE/SKSE.h"
+
+SKSEPluginInfo(
+    .Version = REL::Version{ @PROJECT_VERSION_MAJOR@, @PROJECT_VERSION_MINOR@, @PROJECT_VERSION_PATCH@, 0 },
+    .Name = "HairCollisionBodyFollow"sv,
+    .Author = ""sv,
+    .SupportEmail = ""sv,
+    .StructCompatibility = SKSE::StructCompatibility::Independent,
+    .RuntimeCompatibility = SKSE::VersionIndependence::AddressLibrary,
+    .MinimumSKSEVersion = REL::Version{ 0, 0, 0, 0 }
+)
