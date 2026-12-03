@@ -30,4 +30,4 @@ HCBF: this source package. FSMP fork: https://github.com/waniki239/hdtSMP64-HCBF
 `hcbf-diagnostics` for diagnostics builds). FSMP is GPL-3.0 with additional permissions (see its LICENSE / EXCEPTIONS).
 
 ## License
-HCBF: GPL-3.0-only (`LICENSE`), source included in `Source\HairCollisionBodyFollow-source`. Third-party notices: `THIRD-PARTY-NOTICES.txt`. FSMP: GPL-3.0 with additional permissions (`FSMP\LICENSE`, `FSMP\EXCEPTIONS`, `FSMP\SOURCE.txt`).
+HCBF: GPL-3.0-only (`LICENSE`), source included in `Source\HairCollisionBodyFollow-source`. Third-party notices: `THIRD-PARTY-NOTICES.txt`. FSMP (distributed separately, see Requirements): GPL-3.0 with additional permissions; its release page carries the DLL, LICENSE / EXCEPTIONS and the corresponding source.
