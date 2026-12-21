@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.2.17
+HairCollisionBodyFollow (HCBF) v0.2.18
 =======================================
 
 [English]
@@ -16,7 +16,7 @@ REQUIREMENTS
   https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/v4.1.1-ci-hcbf-0.2.17-44d5340
   (source: https://github.com/waniki239/hdtSMP64-HCBF, branch hcbf-integration; based on FSMP 4.1.1). Official FSMP and other FSMP forks (for example GPU builds) do NOT work:
   they lack the pre-skinning API HCBF needs. Mixing builds can crash the game.
-- HCBF and the FSMP build must be installed together (same release).
+- HCBF and the FSMP build linked above must be installed together (HCBF v0.2.18 uses the same FSMP build as v0.2.17).
 
 INSTALL
 1. Delete old files first: WeightBodyVertexProbe.dll / .ini, Scripts\WBVPNative.pex (old name of this mod).
@@ -66,7 +66,7 @@ _BDO_colHFullBDO / MidBDO / MiniBDO。対象はプレイヤーのみです。
   https://github.com/waniki239/hdtSMP64-HCBF/releases/tag/v4.1.1-ci-hcbf-0.2.17-44d5340
   （ソース: https://github.com/waniki239/hdtSMP64-HCBF の hcbf-integration ブランチ。FSMP 4.1.1 ベース）公式の FSMP や、他のフォーク（GPU 版など）では動きません。HCBF が使う
   pre-skinning API が無いためです。組み合わせを間違えるとゲームがクラッシュすることがあります。
-- HCBF と FSMP は、同じリリースのものを必ず一緒に入れてください。
+- HCBF と、上のリンクの FSMP を必ず一緒に入れてください（HCBF v0.2.18 は v0.2.17 と同じ FSMP を使います）。
 
 導入
 1. 古いファイルを削除: WeightBodyVertexProbe.dll / .ini、Scripts\WBVPNative.pex（このMODの旧名称）

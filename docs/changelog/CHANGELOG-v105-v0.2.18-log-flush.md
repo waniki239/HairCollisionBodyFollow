@@ -1,4 +1,4 @@
-# v100 — v0.2.17-fix1-log-flush
+# v105 — v0.2.18 (developed as v0.2.17-fix1-log-flush)
 
 - The log is now flushed on every INFO-or-higher line (`flush_on(info)`, was `flush_on(warn)`).
   When Skyrim quit, the `atexit` flush did not run, so every INFO line after the last

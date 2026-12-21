@@ -1,4 +1,4 @@
-# v101 — v0.2.17-fix2-release-ini
+# v106 — v0.2.18 (developed as v0.2.17-fix2-release-ini)
 
 - `package.bat /release` now packs `HairCollisionBodyFollow.ini` from the source folder, the same
   file the default mode packs. It used to write its own two-line INI (`[Diagnostics]` /
