@@ -1,4 +1,4 @@
-> **Release v0.2.17.** End-user install guide: `README-INSTALL.txt`; release notes: `RELEASE-NOTES.md`;
+> **Release v0.2.18.** End-user install guide: `README-INSTALL.txt`; release notes: `RELEASE-NOTES.md`;
 > release steps for the maintainer: `RELEASE-CHECKLIST-JP.md`. The rest of this file is the development history
 > (the "Beta" sections describe earlier test builds).
 

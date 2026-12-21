@@ -1,4 +1,4 @@
-# リリース手順チェックリスト（HCBF v0.2.17）
+# リリース手順チェックリスト（HCBF v0.2.18）
 
 ## 1. FSMP（フォーク）— 配布済み
 - [x] `hdtSMP64-HCBF` の `ci/hcbf-0.2.17` ブランチを push すると、GitHub Actions が 4 種類をビルドし、prerelease
@@ -8,9 +8,9 @@
 
 ## 2. HCBF 本体
 - [ ] ソースを新しい作業フォルダに展開し、古い `build` を削除する。
-- [ ] `BUILD-HCBF.bat` でビルド（`version.txt` は `v0.2.17`。変えたら再構成が必要）。
+- [ ] `BUILD-HCBF.bat` でビルド（`version.txt` は `v0.2.18`。変えたら再構成が必要）。
 - [ ] `package.bat /release` を実行する（ソースフォルダの INI が入る。`Enabled=0` でなければエラーで止まる）。
-- [ ] できた `HairCollisionBodyFollow-v0.2.17.zip` の中身を確認する。
+- [ ] できた `HairCollisionBodyFollow-v0.2.18.zip` の中身を確認する。
   - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`（ソースと同じ内容。`Enabled=0`、`[Mapping]`、`[BodyChange]` がある）
   - `Scripts\HCBFNative.pex`、`Scripts\Source\HCBFNative.psc`
   - `README-INSTALL.txt`、`RELEASE-NOTES.md`
@@ -25,7 +25,7 @@
 - [ ] HCBF を入れずに FSMP だけ入れても動く（HCBF なしで FSMP の追加負荷が無いこと）。
 
 ## 4. 公開
-- [ ] zip のハッシュを控える: `Get-FileHash .\HairCollisionBodyFollow-v0.2.17.zip -Algorithm SHA256`
+- [ ] zip のハッシュを控える: `Get-FileHash .\HairCollisionBodyFollow-v0.2.18.zip -Algorithm SHA256`
 - [ ] 配布ページの説明に、`RELEASE-NOTES.md` の要点（必要環境、FSMP の差し替え、既知の制限）を載せる。
 - [ ] 配布ページの注意書き: 公式 FSMP や他のフォーク（GPU 版など）とは併用できない。必ず同梱の FSMP を使う。
 
@@ -33,4 +33,4 @@
 - HCBF 自体のライセンスは GPL-3.0-only にしてあります（`LICENSE`）。著作権表示は `Copyright (C) 2026 waniki239` と仮置きしたので、
   名義や年が違えば `LICENSE` を除くソース先頭の2行、`THIRD-PARTY-NOTICES.txt` を直してください。法的な助言ではありません。
 - 公開リポジトリを作る場合は、HCBF のソースも同じ GPL-3.0 で公開するのが最も簡単です（zip 内のソースがあれば必須ではありません）。
-- リリースのバージョン表記（`v0.2.17` のまま。変える場合は `version.txt`、CMakeLists.txt、vcpkg.json と各文書を更新）。
+- リリースのバージョン表記（`v0.2.18`。変える場合は `version.txt`、CMakeLists.txt、vcpkg.json と各文書を更新）。

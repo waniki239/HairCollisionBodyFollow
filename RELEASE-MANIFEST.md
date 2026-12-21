@@ -2,9 +2,9 @@
 
 | Component | Version / ref | Role |
 |---|---|---|
-| HCBF | `v0.2.17` | Plugin source and runtime package (release) |
-| HCBF CMake | `0.2.17` | Numeric project version |
-| HCBF vcpkg | `0.2.17` | Numeric manifest version |
+| HCBF | `v0.2.18` | Plugin source and runtime package (release) |
+| HCBF CMake | `0.2.18` | Numeric project version |
+| HCBF vcpkg | `0.2.18` | Numeric manifest version |
 | FSMP | `4.1.1` | FSMP project version (upstream base; unchanged by HCBF) |
 | FSMP Plugin API | `2.1.0` (hcbf-integration) / `2.2.0` (hcbf-diagnostics) | Product / diagnostics |
 | FSMP repository / branches | `waniki239/hdtSMP64-HCBF`: `hcbf-integration`, `hcbf-diagnostics` | Build sources |
