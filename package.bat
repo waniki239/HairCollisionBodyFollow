@@ -87,12 +87,24 @@ REM Copy DLL
 copy /y "%DLL%" "%PLUGIN_DIR%\HairCollisionBodyFollow.dll" >nul
 if errorlevel 1 goto :copy_error
 
-REM Runtime diagnostics profile: /release creates a quiet distribution INI;
-REM the default packs the INI from the source folder (diagnostics are off there too).
+REM INI: both modes pack the INI from the source folder, so the package always has
+REM every current section and comment. /release also requires that INI to say Enabled=0
+REM (the INI used to be written here with only [Diagnostics], which dropped the newer settings).
 if /i "%~1"=="/release" (
-    >"%PLUGIN_DIR%\HairCollisionBodyFollow.ini" echo [Diagnostics]
-    >>"%PLUGIN_DIR%\HairCollisionBodyFollow.ini" echo Enabled=0
-    echo [INFO] Release INI included - diagnostics disabled.
+    if not exist "%INI%" (
+        echo [ERROR] HairCollisionBodyFollow.ini is missing next to package.bat.
+        pause
+        exit /b 1
+    )
+    findstr /r /i /c:"^ *Enabled *= *0" "%INI%" >nul
+    if errorlevel 1 (
+        echo [ERROR] The source INI must say Enabled=0 for a release package.
+        pause
+        exit /b 1
+    )
+    copy /y "%INI%" "%PLUGIN_DIR%\HairCollisionBodyFollow.ini" >nul
+    if errorlevel 1 goto :copy_error
+    echo [INFO] Release INI included - source INI, diagnostics disabled.
 ) else if exist "%INI%" (
     copy /y "%INI%" "%PLUGIN_DIR%\HairCollisionBodyFollow.ini" >nul
     if errorlevel 1 goto :copy_error

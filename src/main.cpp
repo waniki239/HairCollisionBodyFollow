@@ -1052,9 +1052,14 @@ namespace {
             auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string(), true);
             g_logger = std::make_shared<spdlog::logger>("HairCollisionBodyFollow", std::move(sink));
             g_logger->set_level(spdlog::level::trace);
-            // Flush warnings and errors promptly; routine INFO messages are
-            // flushed explicitly at lifecycle/update checkpoints below.
-            g_logger->flush_on(spdlog::level::warn);
+            // Flush every INFO-or-higher line as it is written. Skyrim's quit
+            // path can end the process without running the atexit flush
+            // below, which lost everything after the last flushed line
+            // (whole 4 KiB buffer chunks). HCBF's INFO lines come from
+            // events (Body discovery/changes, FSMP mapping), not from every
+            // frame, so flushing each one costs little. DEBUG/TRACE lines
+            // are still buffered.
+            g_logger->flush_on(spdlog::level::info);
             spdlog::set_default_logger(g_logger);
             // SKSE's plugin ABI has no unload callback. The CRT invokes this
             // handler on normal DLL/process teardown; crash/TerminateProcess

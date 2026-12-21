@@ -9,9 +9,9 @@
 ## 2. HCBF 本体
 - [ ] ソースを新しい作業フォルダに展開し、古い `build` を削除する。
 - [ ] `BUILD-HCBF.bat` でビルド（`version.txt` は `v0.2.17`。変えたら再構成が必要）。
-- [ ] `package.bat /release` を実行する（診断オフの INI が入る）。
+- [ ] `package.bat /release` を実行する（ソースフォルダの INI が入る。`Enabled=0` でなければエラーで止まる）。
 - [ ] できた `HairCollisionBodyFollow-v0.2.17.zip` の中身を確認する。
-  - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`（`Enabled=0` のみ）
+  - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`（ソースと同じ内容。`Enabled=0`、`[Mapping]`、`[BodyChange]` がある）
   - `Scripts\HCBFNative.pex`、`Scripts\Source\HCBFNative.psc`
   - `README-INSTALL.txt`、`RELEASE-NOTES.md`
   - （FSMP の DLL は入れない。`fsmp\hdtSMP64.dll` を置いた場合だけ `FSMP\` に同梱される）
