@@ -361,14 +361,21 @@ namespace {
         "_BDO_colHFullBDO", "_BDO_colHMidBDO", "_BDO_colHMiniBDO",
     };
 
-    bool IsSupportedHairCollisionShape(std::string_view name) noexcept
+    bool IsListedHairCollisionShape(std::string_view name) noexcept
     {
         return std::find(kHairCollisionShapes.begin(), kHairCollisionShapes.end(), name) != kHairCollisionShapes.end();
     }
 
+    // Trial: KS Hairdos SMP names its body collision meshes VirtualHairCollision_<n>. They are BSDynamicTriShapes, so
+    // they are followed by collision_rebuild.inl only, not by the partition-based shape watch below.
+    bool IsSupportedHairCollisionShape(std::string_view name) noexcept
+    {
+        return IsListedHairCollisionShape(name) || name.find("VirtualHairCollision") != std::string_view::npos;
+    }
+
     bool IsWatchedShape(const std::string& name)
     {
-        return IsBodyShape(name) || IsSupportedHairCollisionShape(name);
+        return IsBodyShape(name) || IsListedHairCollisionShape(name);
     }
 
     bool ShouldLogWarningOnce(const std::string& key)
