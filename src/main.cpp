@@ -7,6 +7,8 @@
 #include <spdlog/sinks/basic_file_sink.h>
 
 #include <SKSE/SKSE.h>
+#include <RE/B/BSAtomic.h>
+#include <RE/B/BSDynamicTriShape.h>
 #include <RE/B/BSGeometry.h>
 #include <RE/B/BSTriShape.h>
 #include <RE/N/NiNode.h>
