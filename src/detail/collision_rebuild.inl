@@ -519,6 +519,8 @@
         }
     }
 
+    void SurveyPlayerHair(RE::PlayerCharacter* player);  // hair_survey.inl
+
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
     {
@@ -526,6 +528,8 @@
         auto* root = player ? player->Get3D() : nullptr;
         if (!root)
             return;
+
+        SurveyPlayerHair(player);
 
         std::vector<RE::BSGeometry*> found;
         CollectRebuildGeometries(root, found);

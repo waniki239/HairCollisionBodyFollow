@@ -9,11 +9,16 @@
 #include <SKSE/SKSE.h>
 #include <RE/B/BSAtomic.h>
 #include <RE/B/BSDynamicTriShape.h>
+#include <RE/B/BSFaceGenModel.h>
+#include <RE/B/BSFaceGenModelExtraData.h>
+#include <RE/B/BSFaceGenNiNode.h>
 #include <RE/B/BSGeometry.h>
 #include <RE/B/BSTriShape.h>
 #include <RE/N/NiNode.h>
+#include <RE/N/NiSkinData.h>
 #include <RE/N/NiSkinInstance.h>
 #include <RE/N/NiSkinPartition.h>
+#include <RE/N/NiStringExtraData.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/B/BipedAnim.h>
 #include <RE/B/BipedObjects.h>
@@ -49,6 +54,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <format>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -1098,6 +1104,8 @@ namespace {
 #include "detail/body_change_probe.inl"
 
 #include "detail/collision_rebuild.inl"
+
+#include "detail/hair_survey.inl"
 
 #include "detail/body_lifecycle.inl"
 
