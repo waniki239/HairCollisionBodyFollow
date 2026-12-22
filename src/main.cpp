@@ -9,6 +9,7 @@
 #include <SKSE/SKSE.h>
 #include <RE/B/BSAtomic.h>
 #include <RE/B/BSDynamicTriShape.h>
+#include <RE/N/NiExtraData.h>
 #include <RE/B/BSFaceGenModel.h>
 #include <RE/B/BSFaceGenModelExtraData.h>
 #include <RE/B/BSFaceGenNiNode.h>
