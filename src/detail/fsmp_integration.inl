@@ -68,7 +68,7 @@
                                      version.major, version.minor, version.patch);
                     return;
                 }
-                StartRebuildMode(api);
+                StartRebuildMode(api, preSkinningApi);
                 SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; mode=rebuild ({}) rebuildDelayMs={}",
                                 version.major, version.minor, version.patch,
                                 preSkinningApi ? "forced by [FSMP] ForceRebuildMode=1" : "FSMP without the pre-skinning API",

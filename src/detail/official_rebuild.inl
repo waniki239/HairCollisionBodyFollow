@@ -54,6 +54,7 @@
     std::uint64_t g_rebuildSeenRevision = 0;
     std::int64_t g_rebuildRevisionChangedNs = 0;
     std::int64_t g_rebuildPendingSinceNs = 0;
+    std::int64_t g_rebuildTargetAddedNs = 0;
     std::atomic_bool g_rebuildJobActive{false};
 
     class RebuildHeartbeatListener final : public hdt::IPreStepListener
@@ -68,8 +69,98 @@
     };
     RebuildHeartbeatListener g_rebuildHeartbeatListener;
 
-    void StartRebuildMode(hdt::PluginInterface* api)
+    // Diagnostic only, and only possible with the HCBF fork of FSMP (ForceRebuildMode=1 + Diagnostics Enabled=1):
+    // after a rebuild, read back once what FSMP holds and compare it with what was written. Read-only.
+    struct RebuildReadback {
+        std::atomic<int> state{0};  // 0=idle, 1=armed, 2=physics thread writing, 3=ready
+        std::array<std::atomic<std::uint64_t>, kFsmpHairTargets.size()> lastBodyId{};
+        std::uint64_t bodyId{};
+        std::size_t nameIndex{};
+        std::size_t count{};
+        std::array<Vec3, kMaxFsmpVertices> positions{};
+    };
+    RebuildReadback g_rebuildReadback;
+
+    class RebuildReadbackListener final : public hdt::IPreSkinningListener
     {
+    public:
+        RE::BSEventNotifyControl ProcessEvent(
+            const hdt::PreSkinningEvent* event, RE::BSTEventSource<hdt::PreSkinningEvent>*) override
+        {
+            if (!event || !event->bodyName || !event->getSkinPosition ||
+                event->ownerFormId != g_playerFormId.load(std::memory_order_acquire))
+                return RE::BSEventNotifyControl::kContinue;
+            const auto* definition = FindFsmpHairTarget(event->bodyName);
+            if (!definition)
+                return RE::BSEventNotifyControl::kContinue;
+            auto& readback = g_rebuildReadback;
+            const auto index = static_cast<std::size_t>(definition - kFsmpHairTargets.data());
+            // A rebuilt body has a new id; events of the old one must not be sampled.
+            if (readback.lastBodyId[index].exchange(event->bodyId, std::memory_order_acq_rel) == event->bodyId)
+                return RE::BSEventNotifyControl::kContinue;
+            int expected = 1;
+            if (event->vertexCount == 0 || event->vertexCount > readback.positions.size() ||
+                !readback.state.compare_exchange_strong(expected, 2, std::memory_order_acq_rel))
+                return RE::BSEventNotifyControl::kContinue;
+            for (std::size_t i = 0; i < event->vertexCount; ++i) {
+                float xyz[3]{};
+                event->getSkinPosition(event->context, i, xyz);
+                readback.positions[i] = {xyz[0], xyz[1], xyz[2]};
+            }
+            readback.bodyId = event->bodyId;
+            readback.nameIndex = index;
+            readback.count = event->vertexCount;
+            readback.state.store(3, std::memory_order_release);
+            return RE::BSEventNotifyControl::kContinue;
+        }
+    };
+    RebuildReadbackListener g_rebuildReadbackListener;
+    bool g_rebuildReadbackEnabled = false;
+
+    void LogRebuildReadback()
+    {
+        auto& readback = g_rebuildReadback;
+        if (readback.state.load(std::memory_order_acquire) != 3)
+            return;
+        const auto name = kFsmpHairTargets[readback.nameIndex].name;
+        for (const auto& target : g_rebuildTargets) {
+            if (target.disabled || target.appliedRevision == 0 || target.capture->bodyName != name)
+                continue;
+            // FSMP drops unused vertices, so indices differ: compare each FSMP vertex with the nearest one.
+            const auto nearest = [](const std::vector<Vec3>& mesh, const Vec3& point) {
+                float best = std::numeric_limits<float>::max();
+                for (const auto& vertex : mesh)
+                    best = std::min(best, LengthSquared(Subtract(vertex, point)));
+                return std::sqrt(best);
+            };
+            std::size_t exact = 0;
+            double sum = 0.0, authoredSum = 0.0;
+            float maximum = 0.0f, authoredMaximum = 0.0f;
+            for (std::size_t i = 0; i < readback.count; ++i) {
+                const float error = nearest(target.written, readback.positions[i]);
+                const float authored = nearest(target.capture->positions, readback.positions[i]);
+                exact += error < 1.0e-3f;
+                sum += error;
+                authoredSum += authored;
+                maximum = std::max(maximum, error);
+                authoredMaximum = std::max(authoredMaximum, authored);
+            }
+            SKSE::log::info(
+                "[HCBF][REBUILD][VERIFY] FSMP holds name='{}' bodyId={} bodyRevision={} vertices={} matching={} errorMean={:.6f} errorMax={:.6f} (distance to the undeformed mesh: mean={:.4f} max={:.4f})",
+                name, readback.bodyId, target.appliedRevision, readback.count, exact, sum / readback.count, maximum,
+                authoredSum / readback.count, authoredMaximum);
+            break;
+        }
+        readback.state.store(0, std::memory_order_release);
+    }
+
+    void StartRebuildMode(hdt::PluginInterface* api, bool preSkinningApi)
+    {
+        if (preSkinningApi && g_runtimeOptions.diagnosticsEnabled) {
+            g_rebuildReadbackEnabled = true;
+            api->addPreSkinningListener(&g_rebuildReadbackListener);
+            SKSE::log::info("[HCBF][REBUILD][VERIFY] read-back check enabled");
+        }
         g_rebuildMode.store(true, std::memory_order_release);
         api->addListener(static_cast<hdt::IPreStepListener*>(&g_rebuildHeartbeatListener));
     }
@@ -318,6 +409,10 @@
             return false;
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+        if (g_rebuildReadbackEnabled) {
+            int idle = 0;
+            g_rebuildReadback.state.compare_exchange_strong(idle, 1, std::memory_order_acq_rel);
+        }
         return vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback);
     }
 
@@ -372,6 +467,7 @@
     // right when FSMP reads it: put it back, and rebuild once more if it was lost right after our own write.
     void VerifyRebuildTargets()
     {
+        LogRebuildReadback();
         bool rebuild = false;
         std::vector<Vec3> current;
         for (auto& target : g_rebuildTargets) {
@@ -494,8 +590,10 @@
                 it = g_rebuildTargets.erase(it);
             }
         }
-        for (auto* geometry : found)
+        for (auto* geometry : found) {
             AddRebuildTarget(geometry, player->GetFormID());
+            g_rebuildTargetAddedNs = SteadyNowNs();
+        }
 
         auto bodyGuard = g_bodySnapshot.acquire();
         if (!bodyGuard || bodyGuard->trackingEpoch != g_bodyTrackingEpoch.load(std::memory_order_acquire))
@@ -518,9 +616,10 @@
         if (g_rebuildJobActive.load(std::memory_order_acquire))
             return;
         // One body change often arrives in several steps (weight, OBody, RaceMenu). Wait until it settles,
-        // because every rebuild costs a short main-thread stall inside FSMP.
+        // because every rebuild costs a short main-thread stall inside FSMP. The same applies to the hair: the game
+        // rebuilds the head several times in the first seconds after a load.
         const auto delayNs = static_cast<std::int64_t>(g_runtimeOptions.rebuildDelayMs) * 1'000'000;
-        if (now - g_rebuildRevisionChangedNs < delayNs && now - g_rebuildPendingSinceNs < kRebuildMaxWaitNs)
+        if (now - std::max(g_rebuildRevisionChangedNs, g_rebuildTargetAddedNs) < delayNs && now - g_rebuildPendingSinceNs < kRebuildMaxWaitNs)
             return;
         g_rebuildPendingSinceNs = 0;
         StartRebuildJob(std::move(bodyGuard));

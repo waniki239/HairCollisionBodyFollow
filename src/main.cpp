@@ -1038,7 +1038,7 @@ namespace {
     void QueueInitialPlayerScanTask();
     void NotifyInitialPlayerScanNeeded() noexcept;
     void RefreshFsmpAnchorsFromCurrentBody(const char* reason);
-    void StartRebuildMode(hdt::PluginInterface* api);  // official_rebuild.inl
+    void StartRebuildMode(hdt::PluginInterface* api, bool preSkinningApi);  // official_rebuild.inl
 
 #include "detail/writeback_skip.inl"
 
