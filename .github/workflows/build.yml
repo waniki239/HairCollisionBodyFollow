@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 env:
-  # alandtse/CommonLibVR (ng branch), v16.12.0, 2026-11-24
-  COMMONLIB_COMMIT: 8c2d5bcef56df993f27a97ec65bd994458a88ee7
+  # alandtse/CommonLibVR, tag v16.12.0
+  COMMONLIB_COMMIT: 7c27a75da3eb0db080c1f1f63f6df1b7cd733c2a
+  CL: /MP
 
 jobs:
   build:
