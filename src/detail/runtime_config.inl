@@ -73,7 +73,15 @@
                              << "ProbeIntervalMs=1000\n"
                              << "; ConfirmWithoutNotify (0/1, default 1): confirm the initial Body by itself once its rest\n"
                              << "; baseline is validated. 0 = legacy: wait for HCBFNative.NotifyBodyUpdated from a MOD.\n"
-                             << "ConfirmWithoutNotify=1\n"
+                             << "ConfirmWithoutNotify=1\n\n"
+                             << "; Which method is used is decided by the installed FSMP:\n"
+                             << ";   HCBF fork of FSMP -> collision vertices are updated inside FSMP (smooth)\n"
+                             << ";   official FSMP     -> the collision mesh is updated and FSMP rebuilds the player's physics once\n"
+                             << "; ForceRebuildMode=1 uses the second method with the fork, too (for testing).\n"
+                             << "; RebuildDelayMs: second method only; the body must stay unchanged this long before the rebuild (0-5000).\n"
+                             << "[FSMP]\n"
+                             << "ForceRebuildMode=0\n"
+                             << "RebuildDelayMs=400\n"
                              ;
                 }
             }
@@ -88,6 +96,7 @@
             bool inDiagnosticsSection = false;
             bool inMappingSection = false;
             bool inBodyChangeSection = false;
+            bool inFsmpSection = false;
             std::string line;
             while (std::getline(input, line)) {
                 line = Trim(std::move(line));
@@ -100,9 +109,10 @@
                     inDiagnosticsSection = section == "diagnostics";
                     inMappingSection = section == "mapping";
                     inBodyChangeSection = section == "bodychange";
+                    inFsmpSection = section == "fsmp";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -118,6 +128,16 @@
                     g_runtimeOptions.skipUnchangedWriteback = ParseBoolean(line.substr(equals + 1), true);
                 else if (inBodyChangeSection && key == "confirmwithoutnotify")
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
+                else if (inFsmpSection && key == "forcerebuildmode")
+                    g_runtimeOptions.forceRebuildMode = ParseBoolean(line.substr(equals + 1), false);
+                else if (inFsmpSection && key == "rebuilddelayms") {
+                    try {
+                        g_runtimeOptions.rebuildDelayMs = static_cast<std::uint32_t>(std::min<unsigned long>(
+                            std::stoul(Trim(StripInlineComment(line.substr(equals + 1)))), 5000ul));
+                    } catch (...) {
+                        // keep the default
+                    }
+                }
                 else if (inBodyChangeSection && key == "probeintervalms") {
                     try {
                         const auto value = std::stoul(Trim(StripInlineComment(line.substr(equals + 1))));
@@ -128,7 +148,7 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : "BodyChange");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : "FSMP");
                 }
             }
 

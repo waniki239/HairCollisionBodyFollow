@@ -64,6 +64,7 @@
                 // tree scan is reserved for detach/replacement recovery.
                 if (g_initialPlayerScanComplete.load(std::memory_order_acquire) &&
                     RefreshSelectedBodyIfNeeded()) {
+                    UpdateRebuildTargets();     // rebuild mode only
                     ProbeSelectedBodyChange();  // diagnostic, log-only
                     LogWritebackStatsIfDue();   // diagnostic, log-only
                     g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
@@ -97,6 +98,7 @@
                             FlushLog();
                         }
                     }
+                    UpdateRebuildTargets();  // rebuild mode only
                     QueueFsmpIntegrationWork();
                 } else {
                     g_initialPlayerScanComplete.store(false, std::memory_order_release);
@@ -275,6 +277,7 @@
         g_fallbackConfirmHash = 0;
         g_fallbackStableSinceNs = 0;
         ResetBodyChangeProbe();
+        ResetRebuildTargets();
     }
 
     // Searches the live tree under `root` for `target`. Walks downward only, so

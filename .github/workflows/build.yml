@@ -1,0 +1,69 @@
+# Builds HCBF on GitHub and keeps the install package as a workflow artifact (no release is created).
+name: build
+
+on:
+  push:
+    branches: ["feature/**", "ci/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # alandtse/CommonLibVR (ng branch), v16.12.0, 2026-11-24
+  COMMONLIB_COMMIT: 8c2d5bcef56df993f27a97ec65bd994458a88ee7
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: hcbf
+
+      - name: Set VCPKG_ROOT
+        shell: pwsh
+        run: |
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          git -C $env:VCPKG_INSTALLATION_ROOT fetch --quiet --unshallow 2>$null; $global:LASTEXITCODE = 0
+
+      - name: Cache CommonLibSSE-NG
+        id: commonlib
+        uses: actions/cache@v4
+        with:
+          path: CommonLibSSE-NG-install
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
+
+      - name: Build CommonLibSSE-NG
+        if: steps.commonlib.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git init -q commonlib
+          git -C commonlib fetch -q --depth 1 https://github.com/alandtse/CommonLibVR.git $env:COMMONLIB_COMMIT
+          git -C commonlib checkout -q FETCH_HEAD
+          cmake -S commonlib -B commonlib-build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md "-DVCPKG_OVERLAY_TRIPLETS=$PWD/hcbf/triplets" `
+            -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build commonlib-build --config Release --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install commonlib-build --config Release --prefix CommonLibSSE-NG-install
+          exit $LASTEXITCODE
+
+      - name: Build HCBF
+        shell: cmd
+        working-directory: hcbf
+        run: BUILD-HCBF.bat < nul
+
+      - name: Package
+        shell: cmd
+        working-directory: hcbf
+        run: package.bat /release < nul
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HCBF-package
+          path: hcbf/HairCollisionBodyFollow-*.zip
+          if-no-files-found: error

@@ -12,6 +12,39 @@
         return value.find("hdtsmp64") != std::string::npos;
     }
 
+    // Searches the loaded image of the DLL that implements `api`.
+    bool FsmpImageContains(const hdt::PluginInterface* api, std::string_view needle)
+    {
+        const auto* vtable = *reinterpret_cast<const void* const*>(api);
+        HMODULE module = nullptr;
+        if (!GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(vtable), &module) || !module)
+            return false;
+        const auto* base = reinterpret_cast<const char*>(module);
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+        const auto* section = IMAGE_FIRST_SECTION(nt);
+        for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+            if (!(section->Characteristics & IMAGE_SCN_MEM_READ) ||
+                (section->Characteristics & (IMAGE_SCN_MEM_DISCARDABLE | IMAGE_SCN_MEM_EXECUTE)))
+                continue;
+            const std::string_view data(base + section->VirtualAddress, section->Misc.VirtualSize);
+            if (data.find(needle) != std::string_view::npos)
+                return true;
+        }
+        return false;
+    }
+
+    // The version number alone cannot identify the pre-skinning API: official FSMP 4.2 also reports 2.2, but
+    // has the mesh-owner functions in the vtable slots where the HCBF fork has addPreSkinningListener.
+    // Calling the wrong one would crash, so official builds are recognized by their mesh-owner class.
+    bool HasPreSkinningApi(const hdt::PluginInterface* api, const hdt::PluginInterface::Version& version)
+    {
+        return version.major == 2 && (version.minor == 1 || version.minor == 2) &&
+            !FsmpImageContains(api, "IMeshClaimContext@hdt@@");
+    }
+
     void HandleFsmpStartup(SKSE::MessagingInterface::Message* message)
     {
         if (!message || message->type != hdt::PluginInterface::MSG_STARTUP ||
@@ -20,13 +53,29 @@
         }
         auto* api = static_cast<hdt::PluginInterface*>(message->data);
         const auto& version = api->getVersionInfo().interfaceVersion;
-        if (version.major != 2 || version.minor < 1) {
+        if (version.major != 2) {
             SKSE::log::warn("[HCBF] FSMP Plugin API {}.{}.{} is incompatible; deformation disabled",
                             version.major, version.minor, version.patch);
             return;
         }
         hdt::PluginInterface* expected = nullptr;
         if (g_fsmpInterface.compare_exchange_strong(expected, api, std::memory_order_acq_rel)) {
+#ifndef HCBF_ANALYSIS_ONLY
+            const bool preSkinningApi = HasPreSkinningApi(api, version);
+            if (!preSkinningApi || g_runtimeOptions.forceRebuildMode) {
+                if (!FsmpImageContains(api, "ResetPhysics")) {
+                    SKSE::log::error("[HCBF] this FSMP build (Plugin API {}.{}.{}) has neither the pre-skinning API nor DynamicHDT.ResetPhysics; deformation disabled. Update FSMP.",
+                                     version.major, version.minor, version.patch);
+                    return;
+                }
+                StartRebuildMode(api);
+                SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; mode=rebuild ({}) rebuildDelayMs={}",
+                                version.major, version.minor, version.patch,
+                                preSkinningApi ? "forced by [FSMP] ForceRebuildMode=1" : "FSMP without the pre-skinning API",
+                                g_runtimeOptions.rebuildDelayMs);
+                return;
+            }
+#endif
             api->addPreSkinningListener(&g_fsmpListener);
             if (version.minor >= 2) {
                 if (g_runtimeOptions.diagnosticsEnabled) {
@@ -39,7 +88,7 @@
             } else {
                 SKSE::log::warn("[HCBF] FSMP Plugin API 2.2 is required for final collision geometry diagnostics; deformation remains enabled");
             }
-            SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}",
+            SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; mode=pre-skinning (HCBF fork of FSMP)",
                             version.major, version.minor, version.patch);
         }
     }

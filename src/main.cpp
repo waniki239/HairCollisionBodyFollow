@@ -453,6 +453,11 @@ namespace {
         // Confirm the initial Body once a validated rest baseline exists, without waiting for the
         // optional HCBFNative.NotifyBodyUpdated call. 0 = wait for that notification (legacy).
         bool confirmWithoutNotify{true};
+        // [FSMP] ForceRebuildMode=1: use rebuild mode (official_rebuild.inl) even with the HCBF fork
+        // of FSMP. Rebuild mode is selected automatically for every other FSMP build.
+        bool forceRebuildMode{false};
+        // Rebuild mode: how long the Body must stay unchanged before one physics rebuild is requested.
+        std::uint32_t rebuildDelayMs{400};
     };
     RuntimeOptions g_runtimeOptions;
     std::filesystem::path g_configPath;
@@ -461,6 +466,8 @@ namespace {
 
     std::atomic<hdt::PluginInterface*> g_fsmpInterface{nullptr};
     std::atomic_bool g_eventModeInitialized{false};
+    // True when the connected FSMP has no pre-skinning API (official FSMP); see official_rebuild.inl.
+    std::atomic_bool g_rebuildMode{false};
     std::uint64_t g_scanCount{0};
     std::uint64_t g_bodyDumpSequence{0};
     std::uint64_t g_targetHairDumpSequence{0};
@@ -1029,6 +1036,7 @@ namespace {
     void QueueInitialPlayerScanTask();
     void NotifyInitialPlayerScanNeeded() noexcept;
     void RefreshFsmpAnchorsFromCurrentBody(const char* reason);
+    void StartRebuildMode(hdt::PluginInterface* api);  // official_rebuild.inl
 
 #include "detail/writeback_skip.inl"
 
@@ -1303,6 +1311,8 @@ namespace {
 #include "detail/body_scan.inl"
 
 #include "detail/body_change_probe.inl"
+
+#include "detail/official_rebuild.inl"
 
 #include "detail/body_lifecycle.inl"
 
