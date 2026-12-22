@@ -31,7 +31,7 @@ jobs:
 
       - name: Cache CommonLibSSE-NG
         id: commonlib
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: CommonLibSSE-NG-install
           key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
@@ -52,6 +52,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --install commonlib-build --config Release --prefix CommonLibSSE-NG-install
           exit $LASTEXITCODE
+
+      - name: Save CommonLibSSE-NG cache
+        if: steps.commonlib.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: CommonLibSSE-NG-install
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
 
       - name: Build HCBF
         shell: cmd

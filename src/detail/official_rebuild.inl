@@ -332,9 +332,9 @@
                         RebuildResult result;
                         result.targetId = job.targetId;
                         auto mapping = std::make_shared<FsmpMappingSnapshot>();
-                        if (BuildFsmpMapping(*job.capture, *bodyGuard, job.previous.get(), *mapping)) {
+                        if (BuildFsmpMapping(*job.capture, *bodyGuard.get(), job.previous.get(), *mapping)) {
                             std::size_t invalid = 0;
-                            result.positions = ComputeRebuildPositions(*bodyGuard, *mapping, invalid);
+                            result.positions = ComputeRebuildPositions(*bodyGuard.get(), *mapping, invalid);
                             result.mapping = std::move(mapping);
                             if (invalid != 0)
                                 SKSE::log::warn("[HCBF][REBUILD] name='{}': {} vertices without valid Body data keep their authored position",
