@@ -7,8 +7,9 @@
 // FSMP offers no such entry point, but it reads the collision mesh from the game's own geometry whenever
 // it builds an actor's physics. Rebuild mode uses only that:
 //   1. compute the deformed collision positions with the same Body mapping as the fork path,
-//   2. write them into a private copy of the player's hair collision mesh (the shared NIF data stays
-//      untouched, so NPCs wearing the same hair are not affected), and
+//   2. write them into the hair collision mesh of the player's own head (hair chosen in RaceMenu is a face-gen
+//      head part). BSDynamicTriShape owns its positions; for a plain BSTriShape the vertex data can be
+//      shared with NPCs using the same hair, so a private copy is made first, and
 //   3. ask FSMP to rebuild the player's physics through its public Papyrus function
 //      DynamicHDT.ResetPhysics(player, false), which keeps the current bone poses.
 // FSMP's internal data is never written. PreStepEvent is used only as a heartbeat.
@@ -27,6 +28,9 @@
         std::shared_ptr<const FsmpBaselineCapture> capture;  // authored positions
         std::vector<Vec3> written;                           // positions the mesh holds now
         std::uint64_t appliedRevision{0};
+        const void* dynamicData{};  // BSDynamicTriShape position buffer; null for a plain BSTriShape
+        bool verifyPending{false};  // set after a write, until one later check has seen the data unchanged
+        std::uint32_t reverts{0};
         bool disabled{false};
     };
 
@@ -87,10 +91,33 @@
         return part.buffData->rawVertexData;
     }
 
-    bool ReadRebuildPositions(RE::NiSkinPartition* partition, std::vector<Vec3>& out)
+    // Position buffer FSMP reads for this geometry: dynamicData (16-byte stride) when present, otherwise the
+    // skin partition.
+    std::uint8_t* RebuildPositionBuffer(RE::BSGeometry* geometry, RE::NiSkinPartition* partition, std::uint32_t& stride)
+    {
+        if (auto* dynamicShape = geometry->AsDynamicTriShape()) {
+            auto& data = dynamicShape->GetDynamicTrishapeRuntimeData();
+            if (data.dynamicData) {
+                stride = 16;
+                if (!partition || partition->vertexCount == 0 ||
+                    data.dataSize < static_cast<std::size_t>(partition->vertexCount) * stride)
+                    return nullptr;
+                return static_cast<std::uint8_t*>(data.dynamicData);
+            }
+        }
+        return RebuildVertexBuffer(partition, stride);
+    }
+
+    const void* RebuildDynamicData(RE::BSGeometry* geometry)
+    {
+        auto* dynamicShape = geometry->AsDynamicTriShape();
+        return dynamicShape ? dynamicShape->GetDynamicTrishapeRuntimeData().dynamicData : nullptr;
+    }
+
+    bool ReadRebuildPositions(RE::BSGeometry* geometry, RE::NiSkinPartition* partition, std::vector<Vec3>& out)
     {
         std::uint32_t stride = 0;
-        const auto* raw = RebuildVertexBuffer(partition, stride);
+        const auto* raw = RebuildPositionBuffer(geometry, partition, stride);
         if (!raw)
             return false;
         out.resize(partition->vertexCount);
@@ -105,6 +132,18 @@
     // Puts the authored mesh back unless somebody else has replaced it meanwhile.
     void RestoreRebuildTarget(RebuildTarget& target)
     {
+        if (target.dynamicData) {
+            std::uint32_t stride = 0;
+            if (target.capture && RebuildDynamicData(target.geometry.get()) == target.dynamicData) {
+                auto* raw = RebuildPositionBuffer(target.geometry.get(), target.authored.get(), stride);
+                const auto& positions = target.capture->positions;
+                if (raw && target.appliedRevision != 0 && positions.size() == target.authored->vertexCount) {
+                    for (std::size_t i = 0; i < positions.size(); ++i)
+                        std::memcpy(raw + i * stride, &positions[i], sizeof(float) * 3);
+                }
+            }
+            return;
+        }
         if (!target.skin || !target.deformed)
             return;
         SkinLockGuard lock(*target.skin);
@@ -159,16 +198,20 @@
         {
             SkinLockGuard lock(*skin);
             target.authored = skin->skinPartition;
-            readable = ReadRebuildPositions(target.authored.get(), positions);
+            readable = ReadRebuildPositions(geometry, target.authored.get(), positions);
         }
         const std::string name = geometry->name.c_str();
-        // FSMP reads BSDynamicTriShape (face-gen head parts) from a different buffer.
-        const bool dynamicShape = geometry->AsDynamicTriShape() != nullptr;
-        if (!readable || dynamicShape) {
+        target.dynamicData = RebuildDynamicData(geometry);
+        if (!readable) {
             target.disabled = true;
-            if (ShouldLogWarningOnce("rebuild-unsupported:" + name + (dynamicShape ? ":dynamic" : ":layout")))
-                SKSE::log::warn("[HCBF][REBUILD] collision mesh '{}' cannot be deformed in rebuild mode (dynamicShape={} readable={}); it keeps its authored shape",
-                                name, dynamicShape, readable);
+            if (ShouldLogWarningOnce("rebuild-unsupported:" + name)) {
+                const auto* partition = target.authored.get();
+                auto* dynamicShape = geometry->AsDynamicTriShape();
+                SKSE::log::warn("[HCBF][REBUILD] collision mesh '{}' has an unexpected vertex layout and keeps its authored shape (vertices={} partitions={} dynamicShape={} dynamicBytes={})",
+                                name, partition ? partition->vertexCount : 0, partition ? partition->numPartitions : 0,
+                                dynamicShape != nullptr,
+                                dynamicShape ? dynamicShape->GetDynamicTrishapeRuntimeData().dataSize : 0);
+            }
         } else {
             auto capture = std::make_shared<FsmpBaselineCapture>();
             capture->bodyId = target.id;
@@ -179,8 +222,9 @@
             capture->positions = positions;
             target.written = std::move(positions);
             target.capture = std::move(capture);
-            SKSE::log::info("[HCBF][REBUILD] collision mesh found name='{}' target={} vertices={}",
-                            name, target.id, target.written.size());
+            SKSE::log::info("[HCBF][REBUILD] collision mesh found name='{}' target={} vertices={} positions={}",
+                            name, target.id, target.written.size(),
+                            target.dynamicData ? "dynamic (BSDynamicTriShape)" : "skin partition (BSTriShape)");
         }
         g_rebuildTargets.push_back(std::move(target));
     }
@@ -221,6 +265,20 @@
 
     bool WriteRebuildPositions(RebuildTarget& target, const std::vector<Vec3>& positions)
     {
+        if (target.dynamicData) {
+            std::uint32_t stride = 0;
+            auto* dynamicShape = target.geometry->AsDynamicTriShape();
+            if (!dynamicShape || RebuildDynamicData(dynamicShape) != target.dynamicData)
+                return false;
+            auto& data = dynamicShape->GetDynamicTrishapeRuntimeData();
+            RE::BSSpinLockGuard lock(data.lock);
+            auto* raw = RebuildPositionBuffer(dynamicShape, target.authored.get(), stride);
+            if (!raw || positions.size() != target.authored->vertexCount)
+                return false;
+            for (std::size_t i = 0; i < positions.size(); ++i)
+                std::memcpy(raw + i * stride, &positions[i], sizeof(float) * 3);  // w is kept
+            return true;
+        }
         if (!target.deformed) {
             // Same engine function RaceMenu uses before it morphs a body mesh.
             RE::NiPointer<RE::NiObject> copy;
@@ -295,6 +353,8 @@
                 continue;
             }
             it->written = std::move(result.positions);
+            it->verifyPending = true;
+            it->reverts = 0;
             changed = true;
             SKSE::log::info("[HCBF][REBUILD] collision mesh updated name='{}' target={} bodyRevision={} maxDelta={:.4f} writeMs={:.3f}",
                             result.mapping->bodyName, it->id, revision, maxDelta,
@@ -306,6 +366,40 @@
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested (DynamicHDT.ResetPhysics) bodyRevision={}", revision);
         else
             SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics could not be called; is Scripts\\DynamicHDT.pex of FSMP installed?");
+    }
+
+    // The game may rewrite head-part vertices (face morphs). FSMP keeps what it has read, so the data only has to be
+    // right when FSMP reads it: put it back, and rebuild once more if it was lost right after our own write.
+    void VerifyRebuildTargets()
+    {
+        bool rebuild = false;
+        std::vector<Vec3> current;
+        for (auto& target : g_rebuildTargets) {
+            if (target.disabled || target.appliedRevision == 0)
+                continue;
+            auto* partition = target.deformed ? target.deformed.get() : target.authored.get();
+            if (!ReadRebuildPositions(target.geometry.get(), partition, current) || current.size() != target.written.size())
+                continue;
+            float maxSquared = 0.0f;
+            for (std::size_t i = 0; i < current.size(); ++i)
+                maxSquared = std::max(maxSquared, LengthSquared(Subtract(current[i], target.written[i])));
+            if (maxSquared < kRebuildMinDelta * kRebuildMinDelta) {
+                target.verifyPending = false;
+                continue;
+            }
+            if (++target.reverts > 5) {
+                if (target.reverts == 6)
+                    SKSE::log::warn("[HCBF][REBUILD] name='{}' target={}: the game keeps rewriting this mesh; not restoring it again until the Body changes",
+                                    target.capture->bodyName, target.id);
+                continue;
+            }
+            SKSE::log::info("[HCBF][REBUILD] name='{}' target={}: mesh was rewritten by the game (maxDelta={:.4f}); restoring it (rebuild={})",
+                            target.capture->bodyName, target.id, std::sqrt(maxSquared), target.verifyPending);
+            if (WriteRebuildPositions(target, target.written))
+                rebuild = rebuild || target.verifyPending;
+        }
+        if (rebuild)
+            RequestPhysicsRebuild();
     }
 
     void StartRebuildJob(SnapshotStore<BodyDeformationSnapshot>::ReadGuard bodyGuard)
@@ -385,8 +479,9 @@
         for (auto it = g_rebuildTargets.begin(); it != g_rebuildTargets.end();) {
             const auto position = std::find(found.begin(), found.end(), it->geometry.get());
             bool keep = position != found.end() &&
-                it->geometry->GetGeometryRuntimeData().skinInstance.get() == it->skin.get();
-            if (keep) {
+                it->geometry->GetGeometryRuntimeData().skinInstance.get() == it->skin.get() &&
+                RebuildDynamicData(it->geometry.get()) == it->dynamicData;
+            if (keep && !it->dynamicData) {
                 SkinLockGuard lock(*it->skin);
                 const auto* current = it->skin->skinPartition.get();
                 keep = current == it->authored.get() || (it->deformed && current == it->deformed.get());
@@ -415,6 +510,7 @@
             [&](const RebuildTarget& target) { return !target.disabled && target.appliedRevision != revision; });
         if (!pending) {
             g_rebuildPendingSinceNs = 0;
+            VerifyRebuildTargets();
             return;
         }
         if (g_rebuildPendingSinceNs == 0)

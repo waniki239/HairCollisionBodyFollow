@@ -8,5 +8,5 @@
 - INI: [FSMP] ForceRebuildMode=0, RebuildDelayMs=400.
 - Added a GitHub Actions build (feature/** and ci/** branches; artifact only, no release).
 - THIRD-PARTY-NOTICES.txt: corrected the CommonLibSSE-NG license.
-- Known limits: face-gen head-part hair (BSDynamicTriShape) is not deformed in rebuild mode; every body change
-  causes one physics rebuild. Not yet tested in game.
+- Known limits: every body change causes one physics rebuild. proto1 wrongly skipped head-part hair stored as
+  BSDynamicTriShape; use proto2 or later. Not yet tested in game.
