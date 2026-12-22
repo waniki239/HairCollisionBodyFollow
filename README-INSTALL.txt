@@ -42,6 +42,11 @@ KNOWN LIMITS
 - RaceMenu morph editing has not been verified (OBody preset changes, weight changes and armor swaps have).
 - Only the player's collision meshes are handled.
 
+OTHER MODS' FILES
+HCBF does not modify or include any files from hair MODs. It only adjusts the collision vertices in memory while
+the game is running. HCBF is unofficial and not affiliated with the hair MOD authors; please report issues to
+https://github.com/waniki239/HairCollisionBodyFollow/issues , not to them.
+
 CREDITS / LICENSE
 HCBF is free software under GPL-3.0-only (see LICENSE); its source is in Source\HairCollisionBodyFollow-source.
 Third-party notices: THIRD-PARTY-NOTICES.txt.
@@ -91,6 +96,11 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu でのモーフ編集は未確認です（OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - 対象はプレイヤーのコリジョンメッシュだけです。
+
+他の MOD のファイルについて
+HCBF は髪型 MOD のファイルを改変せず、同梱もしていません。ゲームの実行中に、メモリ上でコリジョンの頂点位置を
+調整するだけです。HCBF は非公式のもので、髪型 MOD の作者とは関係ありません。不具合は髪型 MOD の作者ではなく、
+https://github.com/waniki239/HairCollisionBodyFollow/issues へ報告してください。
 
 クレジット / ライセンス
 HCBF は GPL-3.0-only のフリーソフトウェアです（LICENSE）。ソースは Source\HairCollisionBodyFollow-source にあります。

@@ -47,6 +47,11 @@ Maintainer release steps: `RELEASE-CHECKLIST-JP.md`.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
 - RaceMenu morph editing is unverified; only the player is handled.
 
+## Other MODs' files
+
+HCBF does not modify or include any files from hair MODs. It only adjusts the collision vertices in memory while the game
+is running. HCBF is unofficial and not affiliated with the hair MOD authors; please report issues here, not to them.
+
 ## Documentation
 
 - FSMP integration and ABI notes: `HCBF-FSMP-INTEGRATION.md`, `HCBF-FSMP-API-BASE.md`
