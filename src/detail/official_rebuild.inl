@@ -513,7 +513,6 @@
         else
             SKSE::log::warn("[HCBF][REBUILD] DynamicHDT.ResetPhysics could not be called; retrying");
     }
-    }
 
     // The game may rewrite head-part vertices (face morphs). FSMP keeps what it has read, so the data only has to be
     // right when FSMP reads it: put it back, and rebuild once more if it was lost right after our own write.
