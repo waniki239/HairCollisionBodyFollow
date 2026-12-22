@@ -54,6 +54,7 @@
 #include <iomanip>
 #include <sstream>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <mutex>
 #include <string>

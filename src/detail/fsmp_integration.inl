@@ -36,13 +36,16 @@
         return false;
     }
 
-    // The version number alone cannot identify the pre-skinning API: official FSMP 4.2 also reports 2.2, but
-    // has the mesh-owner functions in the vtable slots where the HCBF fork has addPreSkinningListener.
-    // Calling the wrong one would crash, so official builds are recognized by their mesh-owner class.
+    // The version number alone cannot identify the pre-skinning API: official FSMP 4.2 also reports 2.2, but has
+    // other functions in the vtable slots where the HCBF fork has addPreSkinningListener, and calling the wrong
+    // one would crash. So the fork must be proven, never assumed: it is built from the hdtSMP64-HCBF repository,
+    // whose name is part of the source paths compiled into the DLL. Everything unproven uses rebuild mode, which
+    // only needs functions every FSMP 2.x build has, and works with the fork as well.
     bool HasPreSkinningApi(const hdt::PluginInterface* api, const hdt::PluginInterface::Version& version)
     {
         return version.major == 2 && (version.minor == 1 || version.minor == 2) &&
-            !FsmpImageContains(api, "IMeshClaimContext@hdt@@");
+            FsmpImageContains(api, "hdtSMP64-HCBF") &&
+            !FsmpImageContains(api, "IMeshClaimContext@hdt@@");  // a fork rebased on 4.2 needs a new version check
     }
 
     void HandleFsmpStartup(SKSE::MessagingInterface::Message* message)
@@ -71,7 +74,7 @@
                 StartRebuildMode(api, preSkinningApi);
                 SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; mode=rebuild ({}) rebuildDelayMs={}",
                                 version.major, version.minor, version.patch,
-                                preSkinningApi ? "forced by [FSMP] ForceRebuildMode=1" : "FSMP without the pre-skinning API",
+                                preSkinningApi ? "forced by [FSMP] ForceRebuildMode=1" : "not an identified HCBF fork build of FSMP",
                                 g_runtimeOptions.rebuildDelayMs);
                 return;
             }
