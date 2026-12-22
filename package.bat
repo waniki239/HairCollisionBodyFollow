@@ -148,33 +148,10 @@ for %%D in (src include tests triplets scripts fsmp-license) do (
         if errorlevel 8 goto :copy_error
     )
 )
-for %%F in (CMakeLists.txt vcpkg.json vcpkg-configuration.json version.txt read-version.ps1 package.bat BUILD-HCBF.bat INSTALL-COMMONLIB-ONCE.bat BUILD-WINDOWS.md HairCollisionBodyFollow.ini LICENSE THIRD-PARTY-NOTICES.txt README.md README-INSTALL.txt RELEASE-NOTES.md HCBF-FSMP-INTEGRATION.md HCBF-FSMP-API-BASE.md) do (
+for %%F in (CMakeLists.txt vcpkg.json vcpkg-configuration.json version.txt read-version.ps1 package.bat BUILD-HCBF.bat INSTALL-COMMONLIB-ONCE.bat BUILD-WINDOWS.md HairCollisionBodyFollow.ini LICENSE THIRD-PARTY-NOTICES.txt README.md README-INSTALL.txt RELEASE-NOTES.md) do (
     if exist "%PROJECT_DIR%%%F" copy /y "%PROJECT_DIR%%%F" "%SRC_OUT%\%%F" >nul
 )
 echo [INFO] LICENSE, THIRD-PARTY-NOTICES.txt and HCBF source included.
-
-REM Optional: source archive of the FSMP fork commit that was built (fsmp\*-source.zip)
-if exist "%PROJECT_DIR%fsmp\hdtSMP64-HCBF-source.zip" (
-    mkdir "%PACKAGE_DIR%\FSMP"
-    copy /y "%PROJECT_DIR%fsmp\hdtSMP64-HCBF-source.zip" "%PACKAGE_DIR%\FSMP\hdtSMP64-HCBF-source.zip" >nul
-    echo [INFO] FSMP source archive included.
-) else (
-    echo [WARN] fsmp\hdtSMP64-HCBF-source.zip not found. Attach it to the release page or rely on FSMP\SOURCE.txt.
-)
-
-REM Matching FSMP build: place the DLL built from hdtSMP64-HCBF branch hcbf-integration in fsmp\hdtSMP64.dll
-set "FSMP_DLL=%PROJECT_DIR%fsmp\hdtSMP64.dll"
-if exist "%FSMP_DLL%" (
-    mkdir "%PACKAGE_DIR%\FSMP\SKSE\Plugins"
-    copy /y "%FSMP_DLL%" "%PACKAGE_DIR%\FSMP\SKSE\Plugins\hdtSMP64.dll" >nul
-    if errorlevel 1 goto :copy_error
-    copy /y "%PROJECT_DIR%fsmp-license\LICENSE" "%PACKAGE_DIR%\FSMP\LICENSE" >nul
-    copy /y "%PROJECT_DIR%fsmp-license\EXCEPTIONS" "%PACKAGE_DIR%\FSMP\EXCEPTIONS" >nul
-    copy /y "%PROJECT_DIR%fsmp-license\SOURCE.txt" "%PACKAGE_DIR%\FSMP\SOURCE.txt" >nul
-    echo [INFO] FSMP DLL and license files included.
-) else (
-    echo [WARN] fsmp\hdtSMP64.dll not found - the package contains HCBF only.
-)
 
 REM Create ZIP
 powershell -NoProfile -Command "Compress-Archive -Path '%PACKAGE_DIR%\*' -DestinationPath '%PROJECT_DIR%%ZIP_NAME%' -Force"

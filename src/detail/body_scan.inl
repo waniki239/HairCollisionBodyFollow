@@ -48,7 +48,6 @@
                         if (!g_initialBodyBaselineConfirmed)
                             g_initialBodyCandidateLogged = false;
                         g_snapshotBodyIsPreferred = false;
-                        RefreshFsmpAnchorsFromCurrentBody("selected Body detached");
                         g_bodySnapshot.publish(nullptr);
                         SKSE::log::info("[HCBF] selected Body snapshot invalidated after detach");
                     }

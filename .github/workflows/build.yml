@@ -1,0 +1,89 @@
+# Builds HCBF on GitHub and keeps the install package as a workflow artifact (no release is created).
+name: build
+
+on:
+  push:
+    branches: ["feature/**", "ci/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # alandtse/CommonLibVR, tag v16.12.0
+  COMMONLIB_COMMIT: 7c27a75da3eb0db080c1f1f63f6df1b7cd733c2a
+  CL: /MP
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: hcbf
+
+      - name: Set VCPKG_ROOT
+        shell: pwsh
+        run: |
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          git -C $env:VCPKG_INSTALLATION_ROOT fetch --quiet --unshallow 2>$null; $global:LASTEXITCODE = 0
+
+      - name: Cache CommonLibSSE-NG
+        id: commonlib
+        uses: actions/cache/restore@v4
+        with:
+          path: CommonLibSSE-NG-install
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
+
+      - name: Build CommonLibSSE-NG
+        if: steps.commonlib.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git init -q commonlib
+          git -C commonlib fetch -q --depth 1 https://github.com/alandtse/CommonLibVR.git $env:COMMONLIB_COMMIT
+          git -C commonlib checkout -q FETCH_HEAD
+          cmake -S commonlib -B commonlib-build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md "-DVCPKG_OVERLAY_TRIPLETS=$PWD/hcbf/triplets" `
+            -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build commonlib-build --config Release --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install commonlib-build --config Release --prefix CommonLibSSE-NG-install
+          exit $LASTEXITCODE
+
+      - name: Save CommonLibSSE-NG cache
+        if: steps.commonlib.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: CommonLibSSE-NG-install
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
+
+      - name: Build HCBF
+        shell: cmd
+        working-directory: hcbf
+        run: BUILD-HCBF.bat < nul
+
+      - name: Package
+        shell: cmd
+        working-directory: hcbf
+        run: package.bat /release < nul
+
+      # The artifact itself is the installable MOD zip: SKSE and Scripts at the top level, no zip inside a zip.
+      # The source tree is left out; SOURCE.txt names the exact commit instead.
+      - name: Point to the source
+        shell: pwsh
+        run: |
+          "HCBF is GPL-3.0-only. Source of this build:`r`n$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" |
+            Set-Content hcbf/package/SOURCE.txt
+          $version = (Get-Content hcbf/version.txt -TotalCount 1).Trim()
+          "HCBF_VERSION=$version" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HairCollisionBodyFollow-${{ env.HCBF_VERSION }}
+          path: |
+            hcbf/package/**
+            !hcbf/package/Source/**
+          if-no-files-found: error

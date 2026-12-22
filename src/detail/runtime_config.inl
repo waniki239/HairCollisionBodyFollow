@@ -63,17 +63,18 @@
                              << "Enabled=0\n\n"
                              << "; Rebuild the FSMP mapping when a body mesh with a wider unmorphed rest shape appears.\n"
                              << "[Mapping]\n"
-                             << "RebuildOnWiderRestBody=1\n"
-                             << "; Skip rewriting every collision vertex on every physics step while FSMP still holds the\n"
-                             << "; values written last time (checked with sample vertices; full rewrite at least once a second).\n"
-                             << "SkipUnchangedWriteback=1\n\n"
+                             << "RebuildOnWiderRestBody=1\n\n"
                              << "; Diagnostic probe (needs Diagnostics Enabled=1): log when the live Body vertices change,\n"
                              << "; e.g. after RaceMenu/OBody morph edits. Interval in ms (100-60000); 0 = off. Log-only.\n"
                              << "[BodyChange]\n"
                              << "ProbeIntervalMs=1000\n"
                              << "; ConfirmWithoutNotify (0/1, default 1): confirm the initial Body by itself once its rest\n"
                              << "; baseline is validated. 0 = legacy: wait for HCBFNative.NotifyBodyUpdated from a MOD.\n"
-                             << "ConfirmWithoutNotify=1\n"
+                             << "ConfirmWithoutNotify=1\n\n"
+                             << "; After a body change the player's physics is rebuilt once. The body must stay unchanged this\n"
+                             << "; long before that happens (ms, 0-5000), so one change made in several steps costs one rebuild.\n"
+                             << "[FSMP]\n"
+                             << "RebuildDelayMs=400\n"
                              ;
                 }
             }
@@ -88,6 +89,7 @@
             bool inDiagnosticsSection = false;
             bool inMappingSection = false;
             bool inBodyChangeSection = false;
+            bool inFsmpSection = false;
             std::string line;
             while (std::getline(input, line)) {
                 line = Trim(std::move(line));
@@ -100,9 +102,10 @@
                     inDiagnosticsSection = section == "diagnostics";
                     inMappingSection = section == "mapping";
                     inBodyChangeSection = section == "bodychange";
+                    inFsmpSection = section == "fsmp";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -114,10 +117,19 @@
                     g_runtimeOptions.diagnosticsEnabled = ParseBoolean(line.substr(equals + 1), false);
                 else if (inMappingSection && key == "rebuildonwiderrestbody")
                     g_runtimeOptions.rebuildMappingOnWiderRestBody = ParseBoolean(line.substr(equals + 1), true);
-                else if (inMappingSection && key == "skipunchangedwriteback")
-                    g_runtimeOptions.skipUnchangedWriteback = ParseBoolean(line.substr(equals + 1), true);
+                else if ((inMappingSection && key == "skipunchangedwriteback") ||
+                         (inFsmpSection && key == "forcerebuildmode"))
+                    continue;  // options of versions that used the FSMP fork
                 else if (inBodyChangeSection && key == "confirmwithoutnotify")
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
+                else if (inFsmpSection && key == "rebuilddelayms") {
+                    try {
+                        g_runtimeOptions.rebuildDelayMs = static_cast<std::uint32_t>(std::min<unsigned long>(
+                            std::stoul(Trim(StripInlineComment(line.substr(equals + 1)))), 5000ul));
+                    } catch (...) {
+                        // keep the default
+                    }
+                }
                 else if (inBodyChangeSection && key == "probeintervalms") {
                     try {
                         const auto value = std::stoul(Trim(StripInlineComment(line.substr(equals + 1))));
@@ -128,13 +140,13 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : "BodyChange");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : "FSMP");
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} skipUnchangedWriteback={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
-                            g_runtimeOptions.rebuildMappingOnWiderRestBody, g_runtimeOptions.skipUnchangedWriteback,
+                            g_runtimeOptions.rebuildMappingOnWiderRestBody,
                             g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify,
                             g_configPath.string());
         } catch (const std::exception& e) {
