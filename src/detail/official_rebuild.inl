@@ -55,9 +55,13 @@
     std::int64_t g_rebuildRevisionChangedNs = 0;
     std::int64_t g_rebuildPendingSinceNs = 0;
     std::int64_t g_rebuildTargetAddedNs = 0;
-    // The mesh is already deformed but FSMP could not be asked to read it; retried by the next checks.
-    std::uint32_t g_rebuildRequestRetries = 0;
-    constexpr std::uint32_t kRebuildMaxRequestRetries = 20;
+    // The mesh is already deformed but FSMP could not be asked to read it: retried by the next checks, first at
+    // their own pace (about 250 ms), then every 10 s until it works.
+    bool g_rebuildRequestFailed = false;
+    std::uint32_t g_rebuildRequestFailures = 0;
+    std::int64_t g_rebuildLastRequestNs = 0;
+    constexpr std::uint32_t kRebuildFastRetries = 20;
+    constexpr std::int64_t kRebuildSlowRetryNs = 10'000'000'000;
     std::atomic_bool g_rebuildJobActive{false};
 
     class RebuildHeartbeatListener final : public hdt::IPreStepListener
@@ -119,10 +123,21 @@
     };
     RebuildReadbackListener g_rebuildReadbackListener;
     bool g_rebuildReadbackEnabled = false;
+    std::int64_t g_rebuildReadbackArmedNs = 0;                        // UI-task thread only
+    constexpr std::int64_t kRebuildReadbackTimeoutNs = 3'000'000'000;
 
     void LogRebuildReadback()
     {
         auto& readback = g_rebuildReadback;
+        // FSMP 4.1.1 stops ResetPhysics at the first skeleton that belongs to the actor. If that is the player's
+        // first-person skeleton, the hair is not rebuilt although the call succeeded (fixed in FSMP 4.2).
+        int armed = 1;
+        if (g_rebuildReadbackArmedNs != 0 && SteadyNowNs() - g_rebuildReadbackArmedNs > kRebuildReadbackTimeoutNs &&
+            readback.state.compare_exchange_strong(armed, 0, std::memory_order_acq_rel)) {
+            SKSE::log::warn("[HCBF][REBUILD][VERIFY] NOT REBUILT: FSMP created no new hair collision body within {} s after ResetPhysics",
+                            kRebuildReadbackTimeoutNs / 1'000'000'000);
+            return;
+        }
         if (readback.state.load(std::memory_order_acquire) != 3)
             return;
         const auto name = kFsmpHairTargets[readback.nameIndex].name;
@@ -271,7 +286,8 @@
             RestoreRebuildTarget(target);
         g_rebuildTargets.clear();
         g_rebuildMappings.clear();
-        g_rebuildRequestRetries = 0;
+        g_rebuildRequestFailed = false;
+        g_rebuildRequestFailures = 0;
         g_rebuildSeenRevision = 0;
         g_rebuildRevisionChangedNs = 0;
         g_rebuildPendingSinceNs = 0;
@@ -438,8 +454,17 @@
         if (g_rebuildReadbackEnabled) {
             int idle = 0;
             g_rebuildReadback.state.compare_exchange_strong(idle, 1, std::memory_order_acq_rel);
+            g_rebuildReadbackArmedNs = SteadyNowNs();
         }
         return vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback);
+    }
+
+    bool TryPhysicsRebuild()
+    {
+        g_rebuildLastRequestNs = SteadyNowNs();
+        g_rebuildRequestFailed = !RequestPhysicsRebuild();
+        g_rebuildRequestFailures = g_rebuildRequestFailed ? g_rebuildRequestFailures + 1 : 0;
+        return !g_rebuildRequestFailed;
     }
 
     void ApplyRebuildResults(std::uint64_t epoch, std::uint64_t revision, std::vector<RebuildResult>& results)
@@ -483,27 +508,25 @@
         }
         if (!changed)
             return;
-        if (RequestPhysicsRebuild()) {
-            g_rebuildRequestRetries = 0;
+        if (TryPhysicsRebuild())
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested (DynamicHDT.ResetPhysics) bodyRevision={}", revision);
-        } else {
-            g_rebuildRequestRetries = kRebuildMaxRequestRetries;
+        else
             SKSE::log::warn("[HCBF][REBUILD] DynamicHDT.ResetPhysics could not be called; retrying");
-        }
+    }
     }
 
     // The game may rewrite head-part vertices (face morphs). FSMP keeps what it has read, so the data only has to be
     // right when FSMP reads it: put it back, and rebuild once more if it was lost right after our own write.
     void RetryPhysicsRebuild()
     {
-        if (g_rebuildRequestRetries == 0)
+        if (!g_rebuildRequestFailed ||
+            (g_rebuildRequestFailures >= kRebuildFastRetries &&
+             SteadyNowNs() - g_rebuildLastRequestNs < kRebuildSlowRetryNs))
             return;
-        if (RequestPhysicsRebuild()) {
-            g_rebuildRequestRetries = 0;
+        if (TryPhysicsRebuild())
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested after a retry");
-        } else if (--g_rebuildRequestRetries == 0) {
-            SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics cannot be called; the hair collision keeps its old shape until FSMP rebuilds it. Is Scripts\\DynamicHDT.pex of FSMP installed?");
-        }
+        else if (g_rebuildRequestFailures == kRebuildFastRetries)
+            SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics cannot be called (retrying every 10 s); the hair collision keeps its old shape until then. Is Scripts\\DynamicHDT.pex of FSMP installed?");
     }
 
     void VerifyRebuildTargets()
@@ -541,8 +564,8 @@
             if (WriteRebuildPositions(target, target.written))
                 rebuild = rebuild || target.verifyPending;
         }
-        if (rebuild && !RequestPhysicsRebuild())
-            g_rebuildRequestRetries = kRebuildMaxRequestRetries;
+        if (rebuild)
+            TryPhysicsRebuild();
     }
 
     void StartRebuildJob(SnapshotStore<BodyDeformationSnapshot>::ReadGuard bodyGuard)
