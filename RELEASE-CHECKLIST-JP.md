@@ -2,11 +2,11 @@
 
 ## 1. パッケージを作る
 - [ ] `version.txt` を `v0.3.0` にする（CMakeLists.txt と vcpkg.json は `0.3.0`）。
-- [ ] `BUILD-HCBF.bat` でビルドし、`package.bat /release` を実行する（`Enabled=0` でなければ止まる）。
+- [ ] `feature/**` か `ci/**` ブランチへ push し、Actions の成果物（Artifacts）の zip を使う（`Enabled=0` でなければ止まる）。
 - [ ] zip の中身を確認する。
   - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`
   - `Scripts\HCBFNative.pex`、`Scripts\Source\HCBFNative.psc`
-  - `README-INSTALL.txt`、`RELEASE-NOTES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`、`Source\HairCollisionBodyFollow-source\`
+  - `README-INSTALL.txt`、`RELEASE-NOTES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`、`SOURCE.txt`（ソースのコミットへのリンク）
 
 ## 2. 動作確認（公式 FSMP 4.1.1）
 - [ ] ログに `connected to FSMP Plugin API 2.0.0` と `physics rebuild requested` が出る。error が出ない。

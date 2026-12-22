@@ -7,7 +7,7 @@ Copyright (C) 2026 waniki239.
 HCBF is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
 warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-Corresponding source of HCBF is included in this package under Source\HairCollisionBodyFollow-source.
+Corresponding source of HCBF: https://github.com/waniki239/HairCollisionBodyFollow (the exact commit is in SOURCE.txt).
 
 Third-party components
 ----------------------

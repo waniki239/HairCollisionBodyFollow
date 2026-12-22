@@ -25,5 +25,5 @@
 - Body edits made inside RaceMenu are unverified (changing the hair there works). Only the player is handled.
 
 ## License
-HCBF: GPL-3.0-only (`LICENSE`), source included in `Source\HairCollisionBodyFollow-source`. Third-party notices:
+HCBF: GPL-3.0-only (`LICENSE`), source: https://github.com/waniki239/HairCollisionBodyFollow (exact commit in `SOURCE.txt`). Third-party notices:
 `THIRD-PARTY-NOTICES.txt`. FSMP is not included.

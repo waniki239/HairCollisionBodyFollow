@@ -48,7 +48,8 @@ the game is running. HCBF is unofficial and not affiliated with the hair MOD aut
 https://github.com/waniki239/HairCollisionBodyFollow/issues , not to them.
 
 CREDITS / LICENSE
-HCBF is free software under GPL-3.0-only (see LICENSE); its source is in Source\HairCollisionBodyFollow-source.
+HCBF is free software under GPL-3.0-only (see LICENSE); source: https://github.com/waniki239/HairCollisionBodyFollow
+(the exact commit is in SOURCE.txt).
 Third-party notices: THIRD-PARTY-NOTICES.txt.
 FSMP (hdtSMP64) by DaymareOn et al. is required but not included. CommonLibSSE-NG and SKSE are used to build HCBF.
 
@@ -100,6 +101,7 @@ HCBF は髪型 MOD のファイルを改変せず、同梱もしていません�
 https://github.com/waniki239/HairCollisionBodyFollow/issues へ報告してください。
 
 クレジット / ライセンス
-HCBF は GPL-3.0-only のフリーソフトウェアです（LICENSE）。ソースは Source\HairCollisionBodyFollow-source にあります。
+HCBF は GPL-3.0-only のフリーソフトウェアです（LICENSE）。ソース: https://github.com/waniki239/HairCollisionBodyFollow
+（この版のコミットは SOURCE.txt に書いてあります）。
 第三者の表記は THIRD-PARTY-NOTICES.txt にあります。
 FSMP（hdtSMP64、DaymareOn ら）は必要ですが、同梱していません。HCBF のビルドには CommonLibSSE-NG と SKSE を使用しています。
