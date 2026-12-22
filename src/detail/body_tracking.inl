@@ -123,7 +123,6 @@
                     g_snapshotBodyGeometry = geometry;
                     g_snapshotBodyIsPreferred = IsPrimaryBodyShape(shapeName);
                     SetSelectedBodyGeometry(geometry);
-                    RefreshFsmpAnchorsFromCurrentBody("selected Body Skin replaced");
                     g_bodySnapshot.publish(nullptr);
                     PublishBodySnapshot(replaced);
                     SKSE::log::info(
@@ -171,7 +170,6 @@
                         // A Skin replacement is a new live Body Geometry generation.
                         AssignBodyBaseline(insertedIt->second, "skin-replaced-on-selected-geometry");
                         insertedIt->second.bodyGeneration = AdvanceBodyGeneration();
-                        RefreshFsmpAnchorsFromCurrentBody("selected Body Geometry Skin replaced");
                         g_bodySnapshot.publish(nullptr);
                     }
 
@@ -215,7 +213,6 @@
                         DumpTopologyCsv(baseline.shapeName, currentPartition.get());
                 }
                 if (selectedBodySnapshot) {
-                    RefreshFsmpAnchorsFromCurrentBody("new selected Body candidate");
                     g_bodySnapshot.publish(nullptr);
                     PublishBodySnapshot(insertedIt->second);
                     SKSE::log::info(
@@ -277,7 +274,6 @@
             AssignBodyBaseline(state, "preferred-upgrade");
             state.bodyGeneration = AdvanceBodyGeneration();
             SetSelectedBodyGeometry(geometry);
-            RefreshFsmpAnchorsFromCurrentBody("preferred Body candidate upgrade");
             g_bodySnapshot.publish(nullptr);
             PublishBodySnapshot(state);
             SKSE::log::info(
@@ -346,7 +342,6 @@
                     state.vertices = currentVertices;
                     state.partition = currentPartition;
                     if (state.geometry == g_snapshotBodyGeometry) {
-                        RefreshFsmpAnchorsFromCurrentBody("selected Body topology unavailable");
                         g_bodySnapshot.publish(nullptr);
                         SKSE::log::warn("[HCBF] selected Body topology unavailable; deformation disabled until it can be rebuilt");
                     }
@@ -362,7 +357,6 @@
                                     state.bodyGeneration, state.vertices.size(), state.triangles.size());
                     state.vertices = currentVertices;
                     if (state.geometry == g_snapshotBodyGeometry) {
-                        RefreshFsmpAnchorsFromCurrentBody("selected Body topology changed");
                         PublishBodySnapshot(state);
                     }
                 } else {

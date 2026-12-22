@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(HairCollisionBodyFollow VERSION 0.2.18 LANGUAGES C CXX)
+project(HairCollisionBodyFollow VERSION 0.3.0 LANGUAGES C CXX)
 
 # CommonLibSSE-NG is installed once into a shared sibling directory.
 # This project only imports the already-built static library; it does not
@@ -59,7 +59,3 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 )
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
 
-option(HCBF_ANALYSIS_ONLY "Build mapping diagnostics without FSMP position writeback" OFF)
-if(HCBF_ANALYSIS_ONLY)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE HCBF_ANALYSIS_ONLY=1)
-endif()

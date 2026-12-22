@@ -63,10 +63,7 @@
                              << "Enabled=0\n\n"
                              << "; Rebuild the FSMP mapping when a body mesh with a wider unmorphed rest shape appears.\n"
                              << "[Mapping]\n"
-                             << "RebuildOnWiderRestBody=1\n"
-                             << "; Skip rewriting every collision vertex on every physics step while FSMP still holds the\n"
-                             << "; values written last time (checked with sample vertices; full rewrite at least once a second).\n"
-                             << "SkipUnchangedWriteback=1\n\n"
+                             << "RebuildOnWiderRestBody=1\n\n"
                              << "; Diagnostic probe (needs Diagnostics Enabled=1): log when the live Body vertices change,\n"
                              << "; e.g. after RaceMenu/OBody morph edits. Interval in ms (100-60000); 0 = off. Log-only.\n"
                              << "[BodyChange]\n"
@@ -74,13 +71,9 @@
                              << "; ConfirmWithoutNotify (0/1, default 1): confirm the initial Body by itself once its rest\n"
                              << "; baseline is validated. 0 = legacy: wait for HCBFNative.NotifyBodyUpdated from a MOD.\n"
                              << "ConfirmWithoutNotify=1\n\n"
-                             << "; Which method is used is decided by the installed FSMP:\n"
-                             << ";   HCBF fork of FSMP -> collision vertices are updated inside FSMP (smooth)\n"
-                             << ";   official FSMP     -> the collision mesh is updated and FSMP rebuilds the player's physics once\n"
-                             << "; ForceRebuildMode=1 uses the second method with the fork, too (for testing).\n"
-                             << "; RebuildDelayMs: second method only; the body must stay unchanged this long before the rebuild (0-5000).\n"
+                             << "; After a body change the player's physics is rebuilt once. The body must stay unchanged this\n"
+                             << "; long before that happens (ms, 0-5000), so one change made in several steps costs one rebuild.\n"
                              << "[FSMP]\n"
-                             << "ForceRebuildMode=0\n"
                              << "RebuildDelayMs=400\n"
                              ;
                 }
@@ -124,12 +117,11 @@
                     g_runtimeOptions.diagnosticsEnabled = ParseBoolean(line.substr(equals + 1), false);
                 else if (inMappingSection && key == "rebuildonwiderrestbody")
                     g_runtimeOptions.rebuildMappingOnWiderRestBody = ParseBoolean(line.substr(equals + 1), true);
-                else if (inMappingSection && key == "skipunchangedwriteback")
-                    g_runtimeOptions.skipUnchangedWriteback = ParseBoolean(line.substr(equals + 1), true);
+                else if ((inMappingSection && key == "skipunchangedwriteback") ||
+                         (inFsmpSection && key == "forcerebuildmode"))
+                    continue;  // options of versions that used the FSMP fork
                 else if (inBodyChangeSection && key == "confirmwithoutnotify")
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
-                else if (inFsmpSection && key == "forcerebuildmode")
-                    g_runtimeOptions.forceRebuildMode = ParseBoolean(line.substr(equals + 1), false);
                 else if (inFsmpSection && key == "rebuilddelayms") {
                     try {
                         g_runtimeOptions.rebuildDelayMs = static_cast<std::uint32_t>(std::min<unsigned long>(
@@ -152,9 +144,9 @@
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} skipUnchangedWriteback={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
-                            g_runtimeOptions.rebuildMappingOnWiderRestBody, g_runtimeOptions.skipUnchangedWriteback,
+                            g_runtimeOptions.rebuildMappingOnWiderRestBody,
                             g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify,
                             g_configPath.string());
         } catch (const std::exception& e) {

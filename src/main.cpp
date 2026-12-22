@@ -131,8 +131,8 @@ namespace {
         std::uint64_t revision{};
         std::uint64_t trackingEpoch{};
         std::uint32_t ownerFormId{};
-        // baseline is used only to seed the first FSMP-to-Body correspondence.
-        // positions always contains the latest live Body coordinates and drives writeback.
+        // baseline is used only to seed the first collision-to-Body correspondence.
+        // positions always contains the latest live Body coordinates and drives the deformation.
         std::vector<Vec3> baseline;
         std::vector<Vec3> positions;
         std::vector<Triangle> triangles;
@@ -178,17 +178,6 @@ namespace {
     void DumpFsmpMappingCsv(const FsmpBaselineCapture& fsmp,
                             const BodyDeformationSnapshot& body,
                             const FsmpMappingSnapshot& mapping);
-
-#ifdef HCBF_ANALYSIS_ONLY
-    struct FsmpAnalysisRecord {
-        std::atomic<int> state{0}; // 0=free, 1=writing, 2=ready, 3=logged
-        std::uint64_t bodyId{};
-        std::uint32_t ownerFormId{};
-        std::size_t vertexCount{};
-        bool usesBoundingSphere{};
-        std::array<char, 128> bodyName{};
-    };
-#endif
 
     // Geometry is the identity key: multiple BSGeometry objects may share one NiSkinInstance.
     // Single-writer / multi-reader snapshot publication. The physics callback
@@ -289,8 +278,6 @@ namespace {
     std::atomic<std::uint64_t> g_bodyGeneration{0};
     std::atomic<std::int64_t> g_bodySnapshotPublishedAtNs{0};
     std::atomic<std::int64_t> g_lastBodyNotifyNs{0};  // time of the last HCBFNative.NotifyBodyUpdated
-    std::atomic<std::int64_t> g_mappingPublishedAtNs{0};
-    std::atomic_bool g_mappingFirstWritebackPending{false};
 
     std::int64_t SteadyNowNs() noexcept
     {
@@ -310,135 +297,9 @@ namespace {
     // publication by the background mapping worker.
     std::atomic<std::uint64_t> g_bodyTrackingEpoch{0};
     std::mutex g_trackingLifecycleMutex;
-    std::mutex g_fsmpBaselineMutex;
-    std::shared_ptr<const FsmpBaselineCapture> g_fsmpBaseline;
-    SnapshotStore<FsmpMappingSnapshot> g_fsmpMapping;
-
-#ifdef HCBF_ANALYSIS_ONLY
-    constexpr std::size_t kMaxFsmpAnalysisBodies = 64;
-    std::array<FsmpAnalysisRecord, kMaxFsmpAnalysisBodies> g_fsmpAnalysisRecords{};
-    std::atomic_bool g_fsmpAnalysisOverflowLogged{false};
-#endif
-    std::atomic_bool g_fsmpWorkTaskQueued{false};
-    // Pre-created Windows threadpool work bridges the FSMP callback to an SKSE task.
-    // Submitting this handle is non-blocking and avoids allocating/queuing SKSE work
-    // while FSMP holds its event-dispatcher lock.
-    PTP_WORK g_fsmpCaptureReadyWork = nullptr;
-    std::atomic_bool g_fsmpCaptureReadyWorkQueued{false};
-    // Separate pre-created bridge for the first player-3D scan. No game
-    // objects are touched from the FSMP callback or Windows threadpool worker.
+    // Pre-created Windows threadpool work bridges the FSMP callback to an SKSE UI task. Submitting it is
+    // non-blocking; no game objects are touched from the FSMP callback or the threadpool worker.
     PTP_WORK g_initialPlayerScanWork = nullptr;
-    std::atomic_bool g_mappingBuildInProgress{false};
-    std::atomic_bool g_mappingBuildPending{false};
-
-    // The callback must not allocate or block. The fixed 16k-vertex buffer leaves
-    // headroom for the supported HP2, HP2B, and BDO hair collision bodies.
-    constexpr std::size_t kMaxFsmpVertices = 16384;
-    std::array<Vec3, kMaxFsmpVertices> g_fsmpCaptureBuffer{};
-    std::atomic<int> g_fsmpCaptureState{0}; // 0=empty, 1=writing, 2=ready, 3=reading
-    // A compact identity key prevents repeated captures for the same FSMP
-    // body metadata while allowing a recapture if its owner or vertex count changes.
-    std::atomic<std::uint64_t> g_lastCaptureAttemptKey{0};
-    // 0=not seen, 1=warning pending, 2=warning emitted by the next integration task.
-    std::atomic<int> g_invalidDeformationDataLogState{0};
-    // One-shot verification of FSMP's pre-skinning position setter/getter pair.
-    // State: 0=not started, 1=physics callback writing stats, 2=ready, 3=logged by an integration task.
-    std::atomic<int> g_writebackVerificationState{0};
-    struct WritebackVerificationStats {
-        std::uint64_t writes{};
-        std::uint64_t finiteReadbacks{};
-        std::uint64_t mismatches{};
-        double meanError{};
-        double rmsError{};
-        float maxError{};
-    };
-    WritebackVerificationStats g_writebackVerificationStats{};
-    std::uint64_t g_captureBodyId{};
-    std::uint64_t g_captureKey{};
-    std::uint64_t g_captureTrackingEpoch{};
-    std::uint32_t g_captureOwnerFormId{};
-    bool g_captureUsesBoundingSphere{};
-    std::size_t g_captureVertexCount{};
-    std::array<char, 128> g_captureBodyName{};
-    std::atomic<bool> g_captureTooLargeLogged{false};
-
-    // Passive FSMP event diagnostics. The physics callback only writes fixed-size
-    // records and atomics; formatting/logging is deferred to the normal SKSE task.
-    constexpr std::size_t kMaxFsmpEventDiagnosticRecords = 1024;
-    struct FsmpEventDiagnosticRecord {
-        std::atomic<int> state{0}; // 0=free, 1=writing, 2=published
-        std::atomic<std::uint64_t> eventCount{0};
-        std::atomic<int> stage{-1};
-        std::atomic<int> lastLoggedStage{-1};
-        std::uint64_t bodyId{};
-        std::uint32_t ownerFormId{};
-        std::uint32_t playerFormIdAtObservation{};
-        std::size_t vertexCount{};
-        bool usesBoundingSphere{};
-        bool exactSupportedTarget{};
-        bool writebackEnabled{};
-        bool hasGetSkinPosition{};
-        bool hasSetSkinPosition{};
-        std::array<char, 128> bodyName{};
-        // One-shot comparison of raw FSMP positions against the previous baseline
-        // while the same captured body has a stale/unusable mapping or Body snapshot.
-        std::atomic<int> unmappedBaselineCheckState{0}; // 0=not checked, 1=checking, 2=ready, 3=logged
-        int unmappedReason{}; // 1=no Body snapshot, 2=epoch mismatch, 3=owner mismatch, 4=Body generation mismatch
-        std::uint64_t unmappedCompareCount{};
-        std::uint64_t unmappedFiniteCount{};
-        std::uint64_t unmappedOver01{};
-        std::uint64_t unmappedOver1{};
-        std::uint64_t unmappedOver5{};
-        double unmappedMeanError{};
-        float unmappedMaxError{};
-        std::uint64_t unmappedMappingGeneration{};
-        std::uint64_t unmappedCurrentGeneration{};
-    };
-    std::array<FsmpEventDiagnosticRecord, kMaxFsmpEventDiagnosticRecords> g_fsmpEventDiagnostics{};
-    std::atomic<std::uint64_t> g_fsmpEventDiagnosticOverflow{0};
-
-    // Final collision geometry is copied from FSMP's read-only post-skinning
-    // callback into fixed buffers. No allocation, file I/O, or logging occurs
-    // on the FSMP physics thread.
-    constexpr std::size_t kMaxFinalCollisionVertices = 32768;
-    constexpr std::size_t kMaxFinalPointColliders = 32768;
-    constexpr std::size_t kMaxFinalTriangleColliders = 32768;
-
-    struct FinalCollisionVertexRecord {
-        Vec3 expectedSkin{};
-        Vec3 expectedCollision{};
-        Vec3 actualCollision{};
-        float error{};
-    };
-    struct FinalPointColliderRecord {
-        hdt::PointColliderInfo info{};
-    };
-    struct FinalTriangleColliderRecord {
-        hdt::TriangleColliderInfo info{};
-    };
-    struct FinalCollisionCapture {
-        std::atomic<int> state{0}; // 0=empty, 1=physics-thread write, 2=ready, 3=task-thread read
-        std::uint64_t bodyId{};
-        std::uint64_t trackingEpoch{};
-        std::uint64_t bodyGeneration{};
-        std::uint64_t bodyRevision{};
-        std::uint64_t sequence{};
-        std::uint32_t ownerFormId{};
-        std::array<char, 128> bodyName{};
-        std::size_t vertexCount{};
-        std::size_t pointColliderCount{};
-        std::size_t triangleColliderCount{};
-        bool usesBoneSphereBroadphase{};
-        bool usesTriangleShape{};
-    };
-    FinalCollisionCapture g_finalCollisionCapture;
-    std::array<FinalCollisionVertexRecord, kMaxFinalCollisionVertices> g_finalCollisionVertices{};
-    std::array<FinalPointColliderRecord, kMaxFinalPointColliders> g_finalPointColliders{};
-    std::array<FinalTriangleColliderRecord, kMaxFinalTriangleColliders> g_finalTriangleColliders{};
-    std::atomic<std::uint64_t> g_lastFinalCollisionBodyId{0};
-    std::atomic<std::uint64_t> g_lastFinalCollisionGeneration{0};
-    std::atomic<std::uint64_t> g_lastFinalCollisionRevision{0};
-    std::atomic<std::uint64_t> g_finalCollisionSequence{0};
 
     struct RuntimeOptions {
         bool diagnosticsEnabled{false};
@@ -446,9 +307,6 @@ namespace {
         // with a wider validated rest shape (e.g. the nude body after a partial
         // armor body) appears. [Mapping] RebuildOnWiderRestBody=0 disables it.
         bool rebuildMappingOnWiderRestBody{true};
-        // Skip rewriting every collision vertex on every physics step while FSMP still
-        // holds the previously written values (see detail/writeback_skip.inl). Default on.
-        bool skipUnchangedWriteback{true};
         // Diagnostic only (requires diagnostics enabled): how often the selected Body's
         // live vertex data is compared with the previous sample to find out whether
         // RaceMenu/OBody-style morph changes alter it. 0 disables the probe. Log-only.
@@ -456,10 +314,7 @@ namespace {
         // Confirm the initial Body once a validated rest baseline exists, without waiting for the
         // optional HCBFNative.NotifyBodyUpdated call. 0 = wait for that notification (legacy).
         bool confirmWithoutNotify{true};
-        // [FSMP] ForceRebuildMode=1: use rebuild mode (official_rebuild.inl) even with the HCBF fork
-        // of FSMP. Rebuild mode is selected automatically for every other FSMP build.
-        bool forceRebuildMode{false};
-        // Rebuild mode: how long the Body must stay unchanged before one physics rebuild is requested.
+        // [FSMP] RebuildDelayMs: how long the Body must stay unchanged before one physics rebuild is requested.
         std::uint32_t rebuildDelayMs{400};
     };
     RuntimeOptions g_runtimeOptions;
@@ -469,8 +324,6 @@ namespace {
 
     std::atomic<hdt::PluginInterface*> g_fsmpInterface{nullptr};
     std::atomic_bool g_eventModeInitialized{false};
-    // True when the connected FSMP has no pre-skinning API (official FSMP); see official_rebuild.inl.
-    std::atomic_bool g_rebuildMode{false};
     std::uint64_t g_scanCount{0};
     std::uint64_t g_bodyDumpSequence{0};
     std::uint64_t g_targetHairDumpSequence{0};
@@ -493,52 +346,17 @@ namespace {
         return name == "3BA";
     }
 
-    struct FsmpHairTargetDefinition {
-        std::string_view name;
-        bool writebackEnabled;
+    // Keep the supported target set explicit. Exact matching is intentional: unrelated FSMP bodies must never
+    // enter the deformation pipeline merely because their names happen to contain "colWigMid" or "BDO".
+    constexpr std::array<std::string_view, 9> kHairCollisionShapes{
+        "_HP2colWigFull", "_HP2colWigMid", "_HP2colWigMini",
+        "_HP2BcolWigFull", "_HP2BcolWigMid", "_HP2BcolWigMini",
+        "_BDO_colHFullBDO", "_BDO_colHMidBDO", "_BDO_colHMiniBDO",
     };
 
-    // Keep the supported target set explicit. Exact matching is intentional:
-    // unrelated FSMP bodies must never enter the deformation pipeline merely
-    // because their names happen to contain "colWigMid" or "BDO".
-    // BDO Full/Mid/Mini share the same production mapping and writeback path.
-    constexpr std::array<FsmpHairTargetDefinition, 9> kFsmpHairTargets{{
-        {"_HP2colWigFull", true},
-        {"_HP2colWigMid", true},
-        {"_HP2colWigMini", true},
-        {"_HP2BcolWigFull", true},
-        {"_HP2BcolWigMid", true},
-        {"_HP2BcolWigMini", true},
-        {"_BDO_colHFullBDO", true},
-        {"_BDO_colHMidBDO", true},
-        {"_BDO_colHMiniBDO", true},
-    }};
-
-    const FsmpHairTargetDefinition* FindFsmpHairTarget(std::string_view name) noexcept
+    bool IsSupportedHairCollisionShape(std::string_view name) noexcept
     {
-        for (const auto& target : kFsmpHairTargets) {
-            if (target.name == name)
-                return &target;
-        }
-        return nullptr;
-    }
-
-    bool IsSupportedHairCollisionShape(const std::string& name)
-    {
-        return FindFsmpHairTarget(name) != nullptr;
-    }
-
-    bool IsSupportedFsmpBody(const char* name)
-    {
-        return name && FindFsmpHairTarget(std::string_view(name)) != nullptr;
-    }
-
-    bool IsWritebackTargetFsmpBody(const char* name)
-    {
-        if (!name)
-            return false;
-        const auto* target = FindFsmpHairTarget(std::string_view(name));
-        return target && target->writebackEnabled;
+        return std::find(kHairCollisionShapes.begin(), kHairCollisionShapes.end(), name) != kHairCollisionShapes.end();
     }
 
     bool IsWatchedShape(const std::string& name)
@@ -571,34 +389,6 @@ namespace {
         }
         const float sum = value.x + value.y + value.z;
         return std::isfinite(sum) && std::abs(sum - 1.0f) <= kSumTolerance;
-    }
-
-    std::uint64_t MakeFsmpCaptureAttemptKey(const hdt::PreSkinningEvent& event) noexcept
-    {
-        // FNV-1a over the identity fields. This stays allocation-free in the
-        // FSMP callback and distinguishes same-bodyId recaptures after metadata changes.
-        std::uint64_t hash = 14695981039346656037ULL;
-        const auto mixByte = [&hash](std::uint8_t value) noexcept {
-            hash ^= value;
-            hash *= 1099511628211ULL;
-        };
-        const auto mixU64 = [&mixByte](std::uint64_t value) noexcept {
-            for (unsigned int i = 0; i < 8; ++i) {
-                mixByte(static_cast<std::uint8_t>(value & 0xFFU));
-                value >>= 8;
-            }
-        };
-
-        mixU64(event.bodyId);
-        mixU64(event.ownerFormId);
-        mixU64(static_cast<std::uint64_t>(event.vertexCount));
-        mixByte(event.usesBoundingSphere ? 1U : 0U);
-        if (event.bodyName) {
-            // The target name is short; cap the read just like the capture buffer.
-            for (std::size_t i = 0; i + 1 < 128 && event.bodyName[i] != '\0'; ++i)
-                mixByte(static_cast<std::uint8_t>(event.bodyName[i]));
-        }
-        return hash == 0 ? 1 : hash;
     }
 
     Vec3 Add(const Vec3& a, const Vec3& b)
@@ -1033,17 +823,9 @@ namespace {
         return true;
     }
 
-    void ProcessFsmpIntegrationWork();
-    void QueueFsmpIntegrationWork();
-    void NotifyFsmpCaptureReady() noexcept;
     void QueueInitialPlayerScanTask();
     void NotifyInitialPlayerScanNeeded() noexcept;
-    void RefreshFsmpAnchorsFromCurrentBody(const char* reason);
-    void StartRebuildMode(hdt::PluginInterface* api, bool preSkinningApi);  // official_rebuild.inl
-
-#include "detail/writeback_skip.inl"
-
-#include "detail/fsmp_runtime.inl"
+    void ConnectRebuildHeartbeat(hdt::PluginInterface* api);  // collision_rebuild.inl
 
 #include "detail/fsmp_integration.inl"
 
@@ -1315,7 +1097,7 @@ namespace {
 
 #include "detail/body_change_probe.inl"
 
-#include "detail/official_rebuild.inl"
+#include "detail/collision_rebuild.inl"
 
 #include "detail/body_lifecycle.inl"
 
@@ -1349,14 +1131,6 @@ namespace {
             return;
         }
 
-        if (!g_fsmpCaptureReadyWork) {
-            g_fsmpCaptureReadyWork = CreateThreadpoolWork(FsmpCaptureReadyWorkCallback, nullptr, nullptr);
-            if (!g_fsmpCaptureReadyWork) {
-                SKSE::log::error("[HCBF] failed to create FSMP capture-ready work item; automatic first-capture integration is unavailable");
-            } else {
-                SKSE::log::info("[HCBF] FSMP capture-ready bridge initialized (pre-created threadpool work)");
-            }
-        }
         if (!g_initialPlayerScanWork) {
             g_initialPlayerScanWork = CreateThreadpoolWork(InitialPlayerScanWorkCallback, nullptr, nullptr);
             if (!g_initialPlayerScanWork) {
@@ -1378,11 +1152,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     }
     LoadRuntimeOptions();
     SKSE::log::info("[HCBF] build tag: {}", HCBF_BUILD_TAG);
-#ifdef HCBF_ANALYSIS_ONLY
-    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (BDO hair collision mapping analysis; FSMP writeback disabled)");
-#else
-    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (exact HP2/HP2B and BDO Full/Mid/Mini hair targets; shared writeback path enabled)");
-#endif
+    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (hair targets: HP2, HP2B and BDO Full/Mid/Mini; official FSMP, no FSMP fork required)");
     if (const auto* papyrus = SKSE::GetPapyrusInterface()) {
         if (!papyrus->Register(RegisterPapyrusFunctions)) {
             SKSE::log::error("[HCBF] failed to register Papyrus native functions");
@@ -1395,7 +1165,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (const auto* messaging = SKSE::GetMessagingInterface()) {
         // CommonLibSSE-NG's one-argument overload subscribes to the "SKSE" sender only.
         // Keep it for kPostPostLoad, and subscribe separately to FSMP's actual plugin sender
-        // (Project::NAME from the FSMP fork is "hdtsmp64") for its custom MSG_STARTUP message.
+        // (Project::NAME of FSMP is "hdtsmp64") for its custom MSG_STARTUP message.
         const bool skseListenerRegistered = messaging->RegisterListener(OnSKSEMessage);
         const bool fsmpListenerRegistered = messaging->RegisterListener("hdtsmp64", OnSKSEMessage);
         SKSE::log::info("[HCBF] message listeners registered: SKSE={} hdtsmp64={}",

@@ -64,9 +64,8 @@
                 // tree scan is reserved for detach/replacement recovery.
                 if (g_initialPlayerScanComplete.load(std::memory_order_acquire) &&
                     RefreshSelectedBodyIfNeeded()) {
-                    UpdateRebuildTargets();     // rebuild mode only
+                    UpdateRebuildTargets();
                     ProbeSelectedBodyChange();  // diagnostic, log-only
-                    LogWritebackStatsIfDue();   // diagnostic, log-only
                     g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
                     return;
                 }
@@ -98,8 +97,7 @@
                             FlushLog();
                         }
                     }
-                    UpdateRebuildTargets();  // rebuild mode only
-                    QueueFsmpIntegrationWork();
+                    UpdateRebuildTargets();
                 } else {
                     g_initialPlayerScanComplete.store(false, std::memory_order_release);
                 }
@@ -141,9 +139,6 @@
         g_initialBodyConfirmationPending.store(false, std::memory_order_release);
         g_initialPlayerScanComplete.store(true, std::memory_order_release);
         g_bodySnapshot.publish(nullptr);
-        g_fsmpMapping.publish(nullptr);
-        g_mappingFirstWritebackPending.store(false, std::memory_order_release);
-        g_mappingPublishedAtNs.store(0, std::memory_order_release);
         PublishBodySnapshot(state);
 
         SKSE::log::info(
@@ -152,79 +147,6 @@
         FlushLog();
     }
 
-
-    // Before a Body Geometry generation is replaced, advance the retained FSMP
-    // anchors on the old live Body surface. The next mapping build can then
-    // reproject those current anatomical points onto the replacement Geometry.
-    void RefreshFsmpAnchorsFromCurrentBody(const char* reason)
-    {
-        std::lock_guard lifecycleLock(g_trackingLifecycleMutex);
-        auto bodyGuard = g_bodySnapshot.acquire();
-        auto mappingGuard = g_fsmpMapping.acquire();
-        const auto* body = bodyGuard.get();
-        const auto* current = mappingGuard.get();
-        if (!body || !current || current->trackingEpoch != body->trackingEpoch ||
-            current->ownerFormId != body->ownerFormId) {
-            return;
-        }
-        if (current->bodyGeneration != body->generation) {
-            // A previous remap did not finish before another Body generation
-            // change. Its prepared anchors describe an older surface and must
-            // not be treated as current for this transition.
-            if (current->anchorsRefreshedForRemap) {
-                auto invalidated = std::make_unique<FsmpMappingSnapshot>(*current);
-                invalidated->anchorsRefreshedForRemap = false;
-                g_fsmpMapping.publish(std::move(invalidated));
-                SKSE::log::warn(
-                    "[HCBF] discarded stale prepared FSMP anchors before another Body remap mappingGeneration={} currentBodyGeneration={}",
-                    current->bodyGeneration, body->generation);
-            }
-            return;
-        }
-        if (body->positions.empty() || body->triangles.empty())
-            return;
-
-        auto updated = std::make_unique<FsmpMappingSnapshot>(*current);
-        std::size_t refreshed = 0;
-        std::size_t invalid = 0;
-        for (auto& vertex : updated->vertices) {
-            if (vertex.triangle >= body->triangles.size() || !IsValidBarycentric(vertex.barycentric)) {
-                ++invalid;
-                continue;
-            }
-            const auto& triangle = body->triangles[vertex.triangle];
-            if (triangle.a >= body->positions.size() || triangle.b >= body->positions.size() ||
-                triangle.c >= body->positions.size()) {
-                ++invalid;
-                continue;
-            }
-            const auto& a = body->positions[triangle.a];
-            const auto& b = body->positions[triangle.b];
-            const auto& c = body->positions[triangle.c];
-            const auto point = Add(Add(Multiply(a, vertex.barycentric.x),
-                                       Multiply(b, vertex.barycentric.y)),
-                                   Multiply(c, vertex.barycentric.z));
-            if (!IsFiniteVec3(point)) {
-                ++invalid;
-                continue;
-            }
-            vertex.closestBodyPoint = point;
-            ++refreshed;
-        }
-
-        if (refreshed == 0 || invalid != 0 || refreshed != updated->vertices.size()) {
-            SKSE::log::warn(
-                "[HCBF] could not fully refresh FSMP anchors before Body remap reason='{}' refreshed={} invalid={} total={}; previous anchors will not be marked reusable",
-                reason ? reason : "unspecified", refreshed, invalid, updated->vertices.size());
-            return;
-        }
-        updated->anchorsRefreshedForRemap = true;
-        g_fsmpMapping.publish(std::move(updated));
-        SKSE::log::info(
-            "[HCBF] refreshed FSMP anchors from latest old Body positions reason='{}' refreshed={} invalid={} bodyGeneration={} revision={}",
-            reason ? reason : "unspecified", refreshed, invalid, body->generation, body->revision);
-        FlushLog();
-    }
 
     // Drops every piece of tracked Body state so the next update performs a
     // fresh discovery. UI-task thread only.
@@ -240,28 +162,9 @@
             std::lock_guard lifecycleLock(g_trackingLifecycleMutex);
             g_bodyTrackingEpoch.fetch_add(1, std::memory_order_acq_rel);
             g_bodySnapshot.publish(nullptr);
-            g_fsmpMapping.publish(nullptr);
-            g_mappingFirstWritebackPending.store(false, std::memory_order_release);
-            g_mappingPublishedAtNs.store(0, std::memory_order_release);
             g_bodySnapshotPublishedAtNs.store(0, std::memory_order_release);
         }
-        {
-            std::lock_guard baselineLock(g_fsmpBaselineMutex);
-            g_fsmpBaseline.reset();
-        }
-
-        g_lastCaptureAttemptKey.store(0, std::memory_order_release);
-        g_lastFinalCollisionBodyId.store(0, std::memory_order_release);
-        g_lastFinalCollisionGeneration.store(0, std::memory_order_release);
-        g_lastFinalCollisionRevision.store(0, std::memory_order_release);
-        int readyFinalCollision = 2;
-        g_finalCollisionCapture.state.compare_exchange_strong(
-            readyFinalCollision, 0, std::memory_order_acq_rel, std::memory_order_acquire);
         g_lastInitialScanRequestTick.store(0, std::memory_order_relaxed);
-        g_mappingBuildPending.store(false, std::memory_order_release);
-        int readyCapture = 2;
-        g_fsmpCaptureState.compare_exchange_strong(
-            readyCapture, 0, std::memory_order_acq_rel, std::memory_order_acquire);
 
         SetSelectedBodyGeometry(nullptr);
         g_shapes.clear();
@@ -353,7 +256,6 @@
             "[HCBF] selected Body identity changed; refreshed without full player-tree scan skinChanged={} partitionChanged={} geometry={} skin={} partition={}",
             skinChanged, partitionChanged, static_cast<const void*>(selectedGeometry),
             static_cast<const void*>(skin.get()), static_cast<const void*>(currentPartition.get()));
-        QueueFsmpIntegrationWork();
         return true;
     }
 
@@ -391,26 +293,15 @@
         ConfirmInitialBodyBaselineIfRequested();
         {
             auto bodyGuard = g_bodySnapshot.acquire();
-            auto mappingGuard = g_fsmpMapping.acquire();
             const auto* body = bodyGuard.get();
-            const auto* mapping = mappingGuard.get();
-            const bool mappingMatchesBody = body && mapping &&
-                mapping->trackingEpoch == body->trackingEpoch &&
-                mapping->bodyGeneration == body->generation &&
-                mapping->ownerFormId == body->ownerFormId;
             SKSE::log::info(
-                "[HCBF] Body update task state request={} selectedGeometry={} selectedSkin={} bodySnapshot={} bodyGeneration={} bodyVertices={} mapping={} mappingBodyId={} mappingBodyGeneration={} mappingVertices={} mappingMatchesBody={}",
+                "[HCBF] Body update task state request={} selectedGeometry={} selectedSkin={} bodySnapshot={} bodyGeneration={} bodyVertices={}",
                 requestCount,
                 static_cast<const void*>(g_selectedBodyGeometry.load(std::memory_order_acquire)),
                 static_cast<const void*>(g_snapshotBodySkin),
-                body != nullptr, body ? body->generation : 0,
-                body ? body->positions.size() : 0,
-                mapping != nullptr, mapping ? mapping->bodyId : 0,
-                mapping ? mapping->bodyGeneration : 0,
-                mapping ? mapping->vertices.size() : 0, mappingMatchesBody);
+                body != nullptr, body ? body->generation : 0, body ? body->positions.size() : 0);
             FlushLog();
         }
-        QueueFsmpIntegrationWork();
         g_bodyUpdateTaskQueued.store(false, std::memory_order_release);
         if (g_bodyUpdatePending.load(std::memory_order_acquire))
             QueueBodyUpdate();

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
-// Implementation partition: rebuild mode, for FSMP builds without the pre-skinning API (official FSMP).
+// Implementation partition: makes the hair collision follow the Body.
 // Included by main.cpp inside its private namespace, after body_tracking.inl.
 //
-// With the HCBF fork of FSMP, collision vertices are rewritten inside FSMP (fsmp_runtime.inl). Official
-// FSMP offers no such entry point, but it reads the collision mesh from the game's own geometry whenever
-// it builds an actor's physics. Rebuild mode uses only that:
-//   1. compute the deformed collision positions with the same Body mapping as the fork path,
+// FSMP reads a collision mesh from the game's own geometry whenever it builds an actor's physics. HCBF uses only that:
+//   1. compute the deformed collision positions from the Body mapping,
 //   2. write them into the hair collision mesh of the player's own head (hair chosen in RaceMenu is a face-gen
 //      head part). BSDynamicTriShape owns its positions; for a plain BSTriShape the vertex data can be
 //      shared with NPCs using the same hair, so a private copy is made first, and
@@ -76,110 +74,8 @@
     };
     RebuildHeartbeatListener g_rebuildHeartbeatListener;
 
-    // Diagnostic only, and only possible with the HCBF fork of FSMP (ForceRebuildMode=1 + Diagnostics Enabled=1):
-    // after a rebuild, read back once what FSMP holds and compare it with what was written. Read-only.
-    struct RebuildReadback {
-        std::atomic<int> state{0};  // 0=idle, 1=armed, 2=physics thread writing, 3=ready
-        std::array<std::atomic<std::uint64_t>, kFsmpHairTargets.size()> lastBodyId{};
-        std::uint64_t bodyId{};
-        std::size_t nameIndex{};
-        std::size_t count{};
-        std::array<Vec3, kMaxFsmpVertices> positions{};
-    };
-    RebuildReadback g_rebuildReadback;
-
-    class RebuildReadbackListener final : public hdt::IPreSkinningListener
+    void ConnectRebuildHeartbeat(hdt::PluginInterface* api)
     {
-    public:
-        RE::BSEventNotifyControl ProcessEvent(
-            const hdt::PreSkinningEvent* event, RE::BSTEventSource<hdt::PreSkinningEvent>*) override
-        {
-            if (!event || !event->bodyName || !event->getSkinPosition ||
-                event->ownerFormId != g_playerFormId.load(std::memory_order_acquire))
-                return RE::BSEventNotifyControl::kContinue;
-            const auto* definition = FindFsmpHairTarget(event->bodyName);
-            if (!definition)
-                return RE::BSEventNotifyControl::kContinue;
-            auto& readback = g_rebuildReadback;
-            const auto index = static_cast<std::size_t>(definition - kFsmpHairTargets.data());
-            // A rebuilt body has a new id; events of the old one must not be sampled.
-            if (readback.lastBodyId[index].exchange(event->bodyId, std::memory_order_acq_rel) == event->bodyId)
-                return RE::BSEventNotifyControl::kContinue;
-            int expected = 1;
-            if (event->vertexCount == 0 || event->vertexCount > readback.positions.size() ||
-                !readback.state.compare_exchange_strong(expected, 2, std::memory_order_acq_rel))
-                return RE::BSEventNotifyControl::kContinue;
-            for (std::size_t i = 0; i < event->vertexCount; ++i) {
-                float xyz[3]{};
-                event->getSkinPosition(event->context, i, xyz);
-                readback.positions[i] = {xyz[0], xyz[1], xyz[2]};
-            }
-            readback.bodyId = event->bodyId;
-            readback.nameIndex = index;
-            readback.count = event->vertexCount;
-            readback.state.store(3, std::memory_order_release);
-            return RE::BSEventNotifyControl::kContinue;
-        }
-    };
-    RebuildReadbackListener g_rebuildReadbackListener;
-    bool g_rebuildReadbackEnabled = false;
-    std::int64_t g_rebuildReadbackArmedNs = 0;                        // UI-task thread only
-    constexpr std::int64_t kRebuildReadbackTimeoutNs = 3'000'000'000;
-
-    void LogRebuildReadback()
-    {
-        auto& readback = g_rebuildReadback;
-        // FSMP 4.1.1 stops ResetPhysics at the first skeleton that belongs to the actor. If that is the player's
-        // first-person skeleton, the hair is not rebuilt although the call succeeded (fixed in FSMP 4.2).
-        int armed = 1;
-        if (g_rebuildReadbackArmedNs != 0 && SteadyNowNs() - g_rebuildReadbackArmedNs > kRebuildReadbackTimeoutNs &&
-            readback.state.compare_exchange_strong(armed, 0, std::memory_order_acq_rel)) {
-            SKSE::log::warn("[HCBF][REBUILD][VERIFY] NOT REBUILT: FSMP created no new hair collision body within {} s after ResetPhysics",
-                            kRebuildReadbackTimeoutNs / 1'000'000'000);
-            return;
-        }
-        if (readback.state.load(std::memory_order_acquire) != 3)
-            return;
-        const auto name = kFsmpHairTargets[readback.nameIndex].name;
-        for (const auto& target : g_rebuildTargets) {
-            if (target.disabled || target.appliedRevision == 0 || target.capture->bodyName != name)
-                continue;
-            // FSMP drops unused vertices, so indices differ: compare each FSMP vertex with the nearest one.
-            const auto nearest = [](const std::vector<Vec3>& mesh, const Vec3& point) {
-                float best = std::numeric_limits<float>::max();
-                for (const auto& vertex : mesh)
-                    best = std::min(best, LengthSquared(Subtract(vertex, point)));
-                return std::sqrt(best);
-            };
-            std::size_t exact = 0;
-            double sum = 0.0, authoredSum = 0.0;
-            float maximum = 0.0f, authoredMaximum = 0.0f;
-            for (std::size_t i = 0; i < readback.count; ++i) {
-                const float error = nearest(target.written, readback.positions[i]);
-                const float authored = nearest(target.capture->positions, readback.positions[i]);
-                exact += error < 1.0e-3f;
-                sum += error;
-                authoredSum += authored;
-                maximum = std::max(maximum, error);
-                authoredMaximum = std::max(authoredMaximum, authored);
-            }
-            SKSE::log::info(
-                "[HCBF][REBUILD][VERIFY] FSMP holds name='{}' bodyId={} bodyRevision={} vertices={} matching={} errorMean={:.6f} errorMax={:.6f} (distance to the undeformed mesh: mean={:.4f} max={:.4f})",
-                name, readback.bodyId, target.appliedRevision, readback.count, exact, sum / readback.count, maximum,
-                authoredSum / readback.count, authoredMaximum);
-            break;
-        }
-        readback.state.store(0, std::memory_order_release);
-    }
-
-    void StartRebuildMode(hdt::PluginInterface* api, bool preSkinningApi)
-    {
-        if (preSkinningApi && g_runtimeOptions.diagnosticsEnabled) {
-            g_rebuildReadbackEnabled = true;
-            api->addPreSkinningListener(&g_rebuildReadbackListener);
-            SKSE::log::info("[HCBF][REBUILD][VERIFY] read-back check enabled");
-        }
-        g_rebuildMode.store(true, std::memory_order_release);
         api->addListener(static_cast<hdt::IPreStepListener*>(&g_rebuildHeartbeatListener));
     }
 
@@ -304,7 +200,7 @@
                 continue;
             if (auto* geometry = object->AsGeometry()) {
                 const char* name = geometry->name.c_str();
-                if (IsWritebackTargetFsmpBody(name) &&
+                if (IsSupportedHairCollisionShape(name) &&
                     std::find(out.begin(), out.end(), geometry) == out.end())
                     out.push_back(geometry);
             } else if (auto* node = object->AsNode()) {
@@ -363,7 +259,7 @@
         g_rebuildTargets.push_back(std::move(target));
     }
 
-    // Same rule as the fork writeback: current Body surface point + authored offset. Also moves the stored
+    // Current Body surface point + authored offset. Also moves the stored
     // anchors to the current surface, so the next Body mesh can take them over.
     std::vector<Vec3> ComputeRebuildPositions(const BodyDeformationSnapshot& body, FsmpMappingSnapshot& mapping,
                                               std::size_t& invalid)
@@ -451,11 +347,6 @@
             return false;
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-        if (g_rebuildReadbackEnabled) {
-            int idle = 0;
-            g_rebuildReadback.state.compare_exchange_strong(idle, 1, std::memory_order_acq_rel);
-            g_rebuildReadbackArmedNs = SteadyNowNs();
-        }
         return vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback);
     }
 
@@ -531,7 +422,6 @@
     void VerifyRebuildTargets()
     {
         RetryPhysicsRebuild();
-        LogRebuildReadback();
         bool rebuild = false;
         std::vector<Vec3> current;
         for (auto& target : g_rebuildTargets) {
@@ -632,8 +522,6 @@
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
     {
-        if (!g_rebuildMode.load(std::memory_order_acquire))
-            return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* root = player ? player->Get3D() : nullptr;
         if (!root)
