@@ -70,8 +70,20 @@ jobs:
         working-directory: hcbf
         run: package.bat /release < nul
 
+      # The artifact itself is the installable MOD zip: SKSE and Scripts at the top level, no zip inside a zip.
+      # The source tree is left out; SOURCE.txt names the exact commit instead.
+      - name: Point to the source
+        shell: pwsh
+        run: |
+          "HCBF is GPL-3.0-only. Source of this build:`r`n$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" |
+            Set-Content hcbf/package/SOURCE.txt
+          $version = (Get-Content hcbf/version.txt -TotalCount 1).Trim()
+          "HCBF_VERSION=$version" >> $env:GITHUB_ENV
+
       - uses: actions/upload-artifact@v4
         with:
-          name: HCBF-package
-          path: hcbf/HairCollisionBodyFollow-*.zip
+          name: HairCollisionBodyFollow-${{ env.HCBF_VERSION }}
+          path: |
+            hcbf/package/**
+            !hcbf/package/Source/**
           if-no-files-found: error
