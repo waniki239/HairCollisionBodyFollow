@@ -7,7 +7,8 @@ WHAT IT DOES
 HCBF makes the hair collision proxy meshes of FSMP (HDT-SMP) follow the player's 3BA body shape, so hair
 does not clip through a morphed body (RaceMenu / OBody / weight changes / armor body meshes).
 Works with SMP hair chosen in RaceMenu that has its own body collision mesh; the mesh is found automatically.
-Checked with Hair Pack 02 / BDO, KS Hairdos SMP and the Xing / Dint999 / Fuse00 hair pack. Only the player is handled.
+Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the Xing / Dint999 / Fuse00 hair pack and
+Koralina's hair. Only the player is handled.
 
 REQUIREMENTS
 - Skyrim Special Edition with SKSE (developed and tested on Skyrim SE 1.6.1170; other runtimes are untested).
@@ -45,6 +46,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Only the player's collision meshes are handled.
+- If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
 OTHER MODS' FILES
 HCBF does not modify or include any files from hair MODs. It only adjusts the collision vertices in memory while
@@ -65,7 +67,7 @@ FSMP (hdtSMP64) by DaymareOn et al. is required but not included. CommonLibSSE-N
 FSMP（HDT-SMP）の髪のコリジョン用メッシュを、プレイヤーの 3BA ボディ形状に追従させ、
 RaceMenu / OBody / 体重変化 / 防具のボディメッシュ変更後も髪が体を貫通しないようにします。
 RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つものに対応します。コリジョンは自動で見つけます。
-確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ。対象はプレイヤーのみです。
+確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。対象はプレイヤーのみです。
 
 必要なもの
 - SKSE 導入済みの Skyrim Special Edition（Skyrim SE 1.6.1170 で開発・確認。他のバージョンは未確認）
@@ -102,6 +104,8 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - 対象はプレイヤーのコリジョンメッシュだけです。
+- DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
+  Exclude= に形状名を書く）。
 
 他の MOD のファイルについて
 HCBF は髪型 MOD のファイルを改変せず、同梱もしていません。ゲームの実行中に、メモリ上でコリジョンの頂点位置を

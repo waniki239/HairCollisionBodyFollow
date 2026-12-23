@@ -3,9 +3,10 @@
 **HCBF now finds the body collision mesh of the hair by itself**, so it is no longer limited to a few hair packs.
 
 ## Changes in v0.4.0
-- Automatic detection for the SMP hair chosen in RaceMenu. Checked with Hair Pack 02 / BDO, KS Hairdos SMP and the
-  Xing / Dint999 / Fuse00 RaceMenu hair pack. Works for hair stored as BSTriShape or BSDynamicTriShape.
+- Automatic detection for the SMP hair chosen in RaceMenu. Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the
+  Xing / Dint999 / Fuse00 RaceMenu hair pack and Koralina's hair. Works for hair stored as BSTriShape or BSDynamicTriShape.
 - A collision mesh built for another body preset is fitted to your body in memory, so it need not be rebuilt.
+  This is done once per hair and game session and takes up to a few seconds in the background.
 - New INI section `[Hair]`: `AutoDetect`, `FitToBody`, `Include`, `Exclude`.
 
 ## Notes
@@ -31,6 +32,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works). Only the player is handled.
+- If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 
 ## License
 HCBF: GPL-3.0-only (`LICENSE`), source: https://github.com/waniki239/HairCollisionBodyFollow (exact commit in `SOURCE.txt`). Third-party notices:

@@ -5,7 +5,8 @@ player's **3BA body**, so hair keeps colliding with the body after weight change
 It works with **official FSMP**; no modified FSMP and no MOD cooperation is needed.
 
 - Handles the SMP hair chosen in RaceMenu, player only. The hair's body collision mesh is found automatically.
-  Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, and the Xing / Dint999 / Fuse00 RaceMenu hair pack.
+  Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
+  hair pack and Koralina's hair.
 - Works only when the body changes. There is no per-frame vertex processing.
 
 ## Requirements
@@ -59,6 +60,8 @@ Log: `HairCollisionBodyFollow.log`. Lines with `[HCBF][DETECT]` show which shape
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
+- DCMF can also morph hair collision meshes that have a `.tri`. Let only one MOD handle a hair: turn off DCMF's SMP patch,
+  or add the shape name to `Exclude`.
 
 ## Other MODs' files
 
