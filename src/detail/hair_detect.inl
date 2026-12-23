@@ -6,7 +6,7 @@
 // Only shapes on the player's face node are examined (RaceMenu hair; wigs are equipment and hang elsewhere):
 //   1. bones:    at least 80 % of its bones are body bones. Hair hangs on the head and its own physics bones.
 //   2. XML:      the hair's FSMP XML lists it as a per-triangle-shape (a surface others collide with).
-//   3. distance: at least 90 % of its vertices lie within 3 units of the unmorphed Body surface.
+//   3. distance: at least 90 % of its vertices lie within 6 units (3 with FitToBody=0) of the unmorphed Body.
 // Every shape is judged once per session (and again if the Body mesh changes after a failed distance test).
 
     enum class HairVerdict { kRejected, kPending, kTooFar, kAccepted };
@@ -38,6 +38,7 @@
     constexpr double kDetectBoneShare = 0.8;
     constexpr std::uint32_t kDetectMinBones = 3;
     constexpr float kDetectDistance = 3.0f;
+    constexpr float kDetectDistanceWithFit = 6.0f;  // a mesh built for another body shape is fitted afterwards
     constexpr double kDetectNearShare = 0.9;
     constexpr std::size_t kDetectSamples = 1500;
 
@@ -180,7 +181,8 @@
         if (distances.empty())
             return out;
         std::sort(distances.begin(), distances.end());
-        const auto nearCount = std::upper_bound(distances.begin(), distances.end(), kDetectDistance) - distances.begin();
+        const float limit = g_runtimeOptions.fitHairToBody ? kDetectDistanceWithFit : kDetectDistance;
+        const auto nearCount = std::upper_bound(distances.begin(), distances.end(), limit) - distances.begin();
         const double share = static_cast<double>(nearCount) / static_cast<double>(candidate.points.size());
         out.accepted = share >= kDetectNearShare;
         SKSE::log::info("[HCBF][DETECT] shape='{}' bodyBones={} xml={} near={:.0f}% medianDistance={:.3f} -> {}",

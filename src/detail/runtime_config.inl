@@ -88,8 +88,11 @@
                              << "; Body collision meshes of the player's hair are found automatically (bones, FSMP XML, distance to the body).\n"
                              << "; AutoDetect=0: only HP2, HP2B, BDO, KS Hairdos SMP and the names in Include.\n"
                              << "; Include / Exclude: shape names separated by commas, e.g. Exclude=collision body. See [HCBF][DETECT] in the log.\n"
+                             << "; FitToBody=1: a collision mesh built for another body shape is fitted to the unmorphed body in memory, so it need not\n"
+                             << "; be rebuilt in BodySlide. 0: used as built, e.g. when it was made larger on purpose to keep hair off thick outfits.\n"
                              << "[Hair]\n"
                              << "AutoDetect=1\n"
+                             << "FitToBody=1\n"
                              << "Include=\n"
                              << "Exclude=\n"
                              << "\n"
@@ -148,6 +151,8 @@
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "autodetect")
                     g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
+                else if (inHairSection && key == "fittobody")
+                    g_runtimeOptions.fitHairToBody = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "include")
                     g_runtimeOptions.includedHairShapes = ParseNameList(line.substr(equals + 1));
                 else if (inHairSection && key == "exclude")

@@ -13,8 +13,8 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 - Skyrim SE / AE with SKSE (tested on 1.6.1170), 3BA body.
 - Official FSMP 4.1.1 (tested). Later 2.x Plugin API versions should work but are untested.
 
-- The hair's body collision mesh and the body must be built in BodySlide with the **same preset**
-  (zeroed sliders if you use OBody). HCBF adds the in-game body change on top of the built shape.
+- Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
+  for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
 
 ## Install
 
@@ -41,6 +41,7 @@ ProbeIntervalMs=1000       ; diagnostics only
 ConfirmWithoutNotify=1
 [Hair]
 AutoDetect=1               ; 0 = only the known hair packs and the names in Include
+FitToBody=1                ; 0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
 Include=                   ; extra collision shape names, separated by commas
 Exclude=                   ; shape names HCBF must not touch
 [FSMP]

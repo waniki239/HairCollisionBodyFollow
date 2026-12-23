@@ -13,7 +13,7 @@
 
 Hair MODs name this mesh differently, so HCBF looks at the shapes on the player's face node and picks the one that
 (1) hangs on body bones (at least 80 %), (2) is a `per-triangle-shape` in the hair's FSMP XML, and (3) lies on the
-unmorphed body (at least 90 % of the vertices within 3 units). Each shape is judged once. Measured values:
+unmorphed body (at least 90 % of the vertices within 6 units, or 3 with `FitToBody=0`). Each shape is judged once. Measured values:
 
 | Shape | Body bones | Within 3 units | Median distance |
 |---|---|---|---|
@@ -23,6 +23,15 @@ unmorphed body (at least 90 % of the vertices within 3 units). Each shape is jud
 | closest non-match, a hair strand mesh | 0 of 20 | 93 % | 1.151 |
 
 HP2, HP2B, BDO and KS Hairdos SMP names are accepted without the tests.
+
+## Fitting a mesh built for another body shape
+
+HCBF moves the collision mesh by the same amount as the body, so a mesh built with another preset would keep its error
+(floating or clipping hair). If the median distance to the unmorphed body is above 0.3, the mesh is fitted first
+(`collision_fit.inl`): every vertex is pulled to the closest body surface that faces the same way, while neighbours are
+kept moving together, and that coupling is relaxed over 12 steps. The result is only kept in memory.
+Offline test: KS Hairdos SMP built with a preset, median distance 0.557 to 0.052 (0.17 from the true zeroed build);
+Koralina's mesh, 0.93 to 0.15 with no flipped triangle. A correctly built mesh is left alone.
 
 ## Safety
 

@@ -213,6 +213,21 @@
         }
     }
 
+    std::vector<Triangle> ReadRebuildTriangles(const RE::NiSkinPartition& skinPartition)
+    {
+        std::vector<Triangle> out;
+        for (std::uint32_t p = 0; p < skinPartition.numPartitions; ++p) {
+            const auto& part = skinPartition.partitions[p];
+            for (std::uint32_t t = 0; part.triList && t < part.triangles; ++t) {
+                const Triangle triangle{part.triList[t * 3], part.triList[t * 3 + 1], part.triList[t * 3 + 2]};
+                if (triangle.a < skinPartition.vertexCount && triangle.b < skinPartition.vertexCount &&
+                    triangle.c < skinPartition.vertexCount)
+                    out.push_back(triangle);
+            }
+        }
+        return out;
+    }
+
     void AddRebuildTarget(RE::BSGeometry* geometry, std::uint32_t ownerFormId)
     {
         auto skin = geometry->GetGeometryRuntimeData().skinInstance;
@@ -223,6 +238,7 @@
         target.geometry.reset(geometry);
         target.skin = skin;
         std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;
         bool readable = false;
         {
             {
@@ -231,6 +247,8 @@
             }
             RebuildMeshLock lock(geometry, *skin);
             readable = ReadRebuildPositions(geometry, target.authored.get(), positions);
+            if (readable)
+                triangles = ReadRebuildTriangles(*target.authored);
         }
         const std::string name = geometry->name.c_str();
         target.dynamicData = RebuildDynamicData(geometry);
@@ -252,6 +270,7 @@
             capture->ownerFormId = ownerFormId;
             capture->bodyName = name;
             capture->positions = positions;
+            capture->triangles = std::move(triangles);
             target.written = std::move(positions);
             target.capture = std::move(capture);
             SKSE::log::info("[HCBF][REBUILD] collision mesh found name='{}' target={} vertices={} positions={}",

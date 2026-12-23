@@ -5,11 +5,12 @@
 ## Changes in v0.4.0
 - Automatic detection for the SMP hair chosen in RaceMenu. Checked with Hair Pack 02 / BDO, KS Hairdos SMP and the
   Xing / Dint999 / Fuse00 RaceMenu hair pack. Works for hair stored as BSTriShape or BSDynamicTriShape.
-- New INI section `[Hair]`: `AutoDetect`, `Include`, `Exclude`.
-- The log warns when a hair collision mesh was built with another body preset than the body mesh.
+- A collision mesh built for another body preset is fitted to your body in memory, so it need not be rebuilt.
+- New INI section `[Hair]`: `AutoDetect`, `FitToBody`, `Include`, `Exclude`.
 
-## Important
-Build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders if you use OBody).
+## Notes
+- Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
+- If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).

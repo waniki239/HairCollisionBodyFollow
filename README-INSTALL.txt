@@ -13,7 +13,8 @@ REQUIREMENTS
 - Skyrim Special Edition with SKSE (developed and tested on Skyrim SE 1.6.1170; other runtimes are untested).
 - 3BA body (the body shape must be named "3BA").
 - Official FSMP 4.1.1 (tested). No modified FSMP is needed.
-- Build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
+- Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for
+  OBody). A mesh built for another shape is fitted automatically.
 
 INSTALL
 1. Install this ZIP with your mod manager, or copy its SKSE and Scripts folders into Data.
@@ -31,6 +32,7 @@ SETTINGS (HairCollisionBodyFollow.ini)
 [Mapping] RebuildOnWiderRestBody=1   default is recommended
 [BodyChange] ConfirmWithoutNotify=1   no MOD cooperation required
 [Hair] AutoDetect=1, Include=, Exclude=   the collision mesh is found automatically; names can be added or excluded
+[Hair] FitToBody=1   0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
 [FSMP] RebuildDelayMs=400   how long (ms) the body must stay unchanged before the physics is rebuilt
 
 KNOWN LIMITS
@@ -69,7 +71,8 @@ RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つもの
 - SKSE 導入済みの Skyrim Special Edition（Skyrim SE 1.6.1170 で開発・確認。他のバージョンは未確認）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
 - 公式の FSMP 4.1.1（確認済み）。改造版の FSMP は不要です。
-- 髪のコリジョンと体は、BodySlide で同じプリセットで作ってください（OBody を使う場合はゼロスライダー）。
+- 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
+  違う体型で作ったコリジョンは、自動で体に合わせます。
 
 導入
 1. この zip を MOD マネージャーで入れるか、中の SKSE と Scripts フォルダを Data へコピーします。
@@ -87,6 +90,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 [Mapping] RebuildOnWiderRestBody=1   既定値を推奨
 [BodyChange] ConfirmWithoutNotify=1   MOD の連携は不要
 [Hair] AutoDetect=1、Include=、Exclude=   コリジョンは自動で見つけます。形状名の追加と除外もできます
+[Hair] FitToBody=1   0 = 厚い衣装用などにわざと大きく作ったコリジョンを、そのまま使う
 [FSMP] RebuildDelayMs=400   体型の変化が落ち着いてから物理を作り直すまでの時間（ミリ秒）
 
 既知の制限
