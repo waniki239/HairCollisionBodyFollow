@@ -644,6 +644,7 @@ namespace {
     {
         struct Entry {
             std::vector<Vec3> hair, surface;
+            std::vector<Triangle> hairTriangles, surfaceTriangles;
             std::shared_ptr<const CollisionFit> fit;
         };
         static std::mutex mutex;
@@ -653,21 +654,22 @@ namespace {
             return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Vec3)) == 0;
         };
         for (const auto& entry : cache) {
-            if (same(entry.hair, hair.positions) && same(entry.surface, body.baseline))
+            if (same(entry.hair, hair.positions) && same(entry.surface, body.baseline) &&
+                entry.hairTriangles == hair.triangles && entry.surfaceTriangles == body.triangles)
                 return entry.fit;
         }
         const auto startNs = SteadyNowNs();
         auto fit = std::make_shared<const CollisionFit>(FitCollisionToBody(
             hair.positions, hair.triangles, body.baseline, body.triangles, g_runtimeOptions.fitHairToBody));
         if (!fit->positions.empty())
-            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, {:.0f} ms)",
-                            hair.bodyName, fit->medianBefore, fit->medianAfter, (SteadyNowNs() - startNs) / 1.0e6);
+            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, max move {:.3f}, {:.0f} ms)",
+                            hair.bodyName, fit->medianBefore, fit->medianAfter, fit->maxMove, (SteadyNowNs() - startNs) / 1.0e6);
         else if (fit->mismatch)
             SKSE::log::warn("[HCBF][FIT] hair collision '{}' does not match the unmorphed Body (median distance {:.3f}) and is used as it is. Hair may float or clip; build this mesh in BodySlide with the same preset as the body (zeroed sliders for OBody).",
                             hair.bodyName, fit->medianBefore);
         if (cache.size() >= 8)
             cache.erase(cache.begin());
-        cache.push_back({hair.positions, body.baseline, fit});
+        cache.push_back({hair.positions, body.baseline, hair.triangles, body.triangles, fit});
         return fit;
     }
 

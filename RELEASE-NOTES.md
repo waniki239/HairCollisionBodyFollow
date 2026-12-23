@@ -1,6 +1,11 @@
-# HairCollisionBodyFollow (HCBF) v0.4.0
+# HairCollisionBodyFollow (HCBF) v0.4.1
 
 **HCBF now finds the body collision mesh of the hair by itself**, so it is no longer limited to a few hair packs.
+
+## Changes in v0.4.1
+- A hair is no longer skipped when another hair with the same collision shape name and vertex count was rejected earlier in
+  the same game session.
+- A cached fit is reused only when the triangles match too. The `[HCBF][FIT]` log line shows the largest vertex move.
 
 ## Changes in v0.4.0
 - Automatic detection for the SMP hair chosen in RaceMenu. Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the
@@ -12,6 +17,9 @@
 ## Notes
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
+
+## Upgrading from v0.4.0
+Replace `HairCollisionBodyFollow.dll`. The INI is unchanged.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).

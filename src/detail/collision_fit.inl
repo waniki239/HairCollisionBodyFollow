@@ -19,6 +19,7 @@
         bool mismatch{false};
         float medianBefore{0.0f};
         float medianAfter{0.0f};
+        float maxMove{0.0f};
         std::vector<Vec3> positions;  // empty when the mesh was not fitted
     };
 
@@ -194,6 +195,8 @@
         if (!std::all_of(fitted.begin(), fitted.end(), [](const Vec3& v) { return IsFiniteVec3(v); }) || after >= out.medianBefore)
             return out;
         out.medianAfter = after;
+        for (std::size_t i = 0; i < fitted.size(); ++i)
+            out.maxMove = std::max(out.maxMove, std::sqrt(LengthSquared(Subtract(fitted[i], positions[i]))));
         out.positions = std::move(fitted);
         return out;
     }
