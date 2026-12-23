@@ -11,9 +11,10 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 
 ## Requirements
 
-- Skyrim SE / AE with SKSE (tested on 1.6.1170), 3BA body.
-- Official FSMP 4.1.1 (tested). Later 2.x Plugin API versions should work but are untested.
-
+- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
+  VR is not supported.
+- 3BA body.
+- Official FSMP 4.1.1 with its scripts (tested). Later 2.x Plugin API versions should work but are untested.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
   for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
 
