@@ -11,9 +11,10 @@ Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the Xing / Dint999 / Fuse00 hai
 Koralina's hair. Only the player is handled.
 
 REQUIREMENTS
-- Skyrim Special Edition with SKSE (developed and tested on Skyrim SE 1.6.1170; other runtimes are untested).
+- Skyrim SE / AE with SKSE and Address Library (developed and tested on 1.6.1170; other SE / AE versions should work but
+  are untested; VR is not supported).
 - 3BA body (the body shape must be named "3BA").
-- Official FSMP 4.1.1 (tested). No modified FSMP is needed.
+- Official FSMP 4.1.1 with its Scripts folder (tested). No modified FSMP is needed.
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for
   OBody). A mesh built for another shape is fitted automatically.
 
@@ -70,9 +71,10 @@ RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つもの
 確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。対象はプレイヤーのみです。
 
 必要なもの
-- SKSE 導入済みの Skyrim Special Edition（Skyrim SE 1.6.1170 で開発・確認。他のバージョンは未確認）
+- SKSE と Address Library を導入済みの Skyrim SE / AE（1.6.1170 で開発・確認。他の SE / AE は動く見込みですが未確認。
+  VR は非対応）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
-- 公式の FSMP 4.1.1（確認済み）。改造版の FSMP は不要です。
+- 公式の FSMP 4.1.1（確認済み。Scripts フォルダも必要）。改造版の FSMP は不要です。
 - 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
   違う体型で作ったコリジョンは、自動で体に合わせます。
 

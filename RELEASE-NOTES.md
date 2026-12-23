@@ -32,7 +32,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE + SKSE (tested on 1.6.1170), 3BA body, official FSMP 4.1.1 (tested).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body, official FSMP 4.1.1 (tested).
 
 ## Known limitations
 - Each body change rebuilds the player's SMP physics once, which can be a brief hitch depending on your setup.
