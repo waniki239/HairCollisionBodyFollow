@@ -4,6 +4,9 @@ An SKSE plugin that makes the hair-collision meshes of [FSMP](https://github.com
 player's **3BA body**, so hair keeps colliding with the body after weight changes, OBody presets or body-mesh swaps.
 It works with **official FSMP**; no modified FSMP and no MOD cooperation is needed.
 
+**Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204649) or
+[GitHub Releases](https://github.com/waniki239/HairCollisionBodyFollow/releases)
+
 - Handles the SMP hair chosen in RaceMenu, player only. The hair's body collision mesh is found automatically.
   Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
   hair pack and Koralina's hair.
@@ -13,7 +16,7 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 
 - Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
   VR is not supported.
-- 3BA body.
+- 3BA body. BHUNP, UBE, plain CBBE and male bodies are not supported.
 - Official FSMP 4.1.1 with its scripts (tested). Later 2.x Plugin API versions should work but are untested.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
   for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
