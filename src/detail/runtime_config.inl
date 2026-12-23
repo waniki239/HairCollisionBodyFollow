@@ -33,6 +33,20 @@
         return fallback;
     }
 
+    // Comma-separated shape names, compared without case.
+    std::vector<std::string> ParseNameList(std::string value)
+    {
+        value = StripInlineComment(std::move(value)) + ",";
+        std::transform(value.begin(), value.end(), value.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::vector<std::string> names;
+        for (std::size_t begin = 0, end = 0; (end = value.find(',', begin)) != std::string::npos; begin = end + 1) {
+            if (auto name = Trim(value.substr(begin, end - begin)); !name.empty())
+                names.push_back(std::move(name));
+        }
+        return names;
+    }
+
     std::filesystem::path GetPluginDirectory()
     {
         std::array<wchar_t, 32768> executablePath{};
@@ -71,6 +85,14 @@
                              << "; ConfirmWithoutNotify (0/1, default 1): confirm the initial Body by itself once its rest\n"
                              << "; baseline is validated. 0 = legacy: wait for HCBFNative.NotifyBodyUpdated from a MOD.\n"
                              << "ConfirmWithoutNotify=1\n\n"
+                             << "; Body collision meshes of the player's hair are found automatically (bones, FSMP XML, distance to the body).\n"
+                             << "; AutoDetect=0: only HP2, HP2B, BDO, KS Hairdos SMP and the names in Include.\n"
+                             << "; Include / Exclude: shape names separated by commas, e.g. Exclude=collision body. See [HCBF][DETECT] in the log.\n"
+                             << "[Hair]\n"
+                             << "AutoDetect=1\n"
+                             << "Include=\n"
+                             << "Exclude=\n"
+                             << "\n"
                              << "; After a body change the player's physics is rebuilt once. The body must stay unchanged this\n"
                              << "; long before that happens (ms, 0-5000), so one change made in several steps costs one rebuild.\n"
                              << "[FSMP]\n"
@@ -90,6 +112,7 @@
             bool inMappingSection = false;
             bool inBodyChangeSection = false;
             bool inFsmpSection = false;
+            bool inHairSection = false;
             std::string line;
             while (std::getline(input, line)) {
                 line = Trim(std::move(line));
@@ -103,9 +126,10 @@
                     inMappingSection = section == "mapping";
                     inBodyChangeSection = section == "bodychange";
                     inFsmpSection = section == "fsmp";
+                    inHairSection = section == "hair";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -122,6 +146,12 @@
                     continue;  // options of versions that used the FSMP fork
                 else if (inBodyChangeSection && key == "confirmwithoutnotify")
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
+                else if (inHairSection && key == "autodetect")
+                    g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
+                else if (inHairSection && key == "include")
+                    g_runtimeOptions.includedHairShapes = ParseNameList(line.substr(equals + 1));
+                else if (inHairSection && key == "exclude")
+                    g_runtimeOptions.excludedHairShapes = ParseNameList(line.substr(equals + 1));
                 else if (inFsmpSection && key == "rebuilddelayms") {
                     try {
                         g_runtimeOptions.rebuildDelayMs = static_cast<std::uint32_t>(std::min<unsigned long>(
@@ -140,7 +170,7 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : "FSMP");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : "FSMP");
                 }
             }
 

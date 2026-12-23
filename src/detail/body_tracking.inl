@@ -228,7 +228,7 @@
                     g_bodyInitialDumped = true;
                     DumpPositionsCsv(baseline.shapeName, "initial_preload", baseline.vertices);
                 }
-                if (g_runtimeOptions.diagnosticsEnabled && IsSupportedHairCollisionShape(baseline.shapeName) && !g_targetHairInitialDumped) {
+                if (g_runtimeOptions.diagnosticsEnabled && IsListedHairCollisionShape(baseline.shapeName) && !g_targetHairInitialDumped) {
                     g_targetHairInitialDumped = true;
                     DumpPositionsCsv(baseline.shapeName, "initial", baseline.vertices);
                 }
@@ -319,7 +319,7 @@
                     const auto sequence = ++g_bodyDumpSequence;
                     label << "update_" << std::setw(3) << std::setfill('0') << sequence;
                     DumpPositionsCsv(state.shapeName, label.str(), currentVertices);
-                } else if (IsSupportedHairCollisionShape(state.shapeName)) {
+                } else if (IsListedHairCollisionShape(state.shapeName)) {
                     const auto sequence = ++g_targetHairDumpSequence;
                     label << "update_" << std::setw(3) << std::setfill('0') << sequence;
                     DumpPositionsCsv(state.shapeName, label.str(), currentVertices);

@@ -323,6 +323,10 @@ namespace {
         bool confirmWithoutNotify{true};
         // [FSMP] RebuildDelayMs: how long the Body must stay unchanged before one physics rebuild is requested.
         std::uint32_t rebuildDelayMs{400};
+        // [Hair] see hair_detect.inl. Names are stored in lower case.
+        bool autoDetectHair{true};
+        std::vector<std::string> includedHairShapes;
+        std::vector<std::string> excludedHairShapes;
     };
     RuntimeOptions g_runtimeOptions;
     std::filesystem::path g_configPath;
@@ -364,13 +368,6 @@ namespace {
     bool IsListedHairCollisionShape(std::string_view name) noexcept
     {
         return std::find(kHairCollisionShapes.begin(), kHairCollisionShapes.end(), name) != kHairCollisionShapes.end();
-    }
-
-    // Trial: KS Hairdos SMP names its body collision meshes VirtualHairCollision_<n>. They are BSDynamicTriShapes, so
-    // they are followed by collision_rebuild.inl only, not by the partition-based shape watch below.
-    bool IsSupportedHairCollisionShape(std::string_view name) noexcept
-    {
-        return IsListedHairCollisionShape(name) || name.find("VirtualHairCollision") != std::string_view::npos;
     }
 
     bool IsWatchedShape(const std::string& name)
@@ -823,6 +820,11 @@ namespace {
             fsmp.bodyId, fsmp.bodyName, body.generation, body.revision, fsmp.positions.size(), body.triangles.size(),
             mean, median, p95, maxDistance, distanceOver1, distanceOver2, distanceOver5,
             distanceOver10, offsetMedian, offsetP95, offsetMax);
+        if (!reusePreviousAnchors && body.baselineIsRest && median > 0.3f &&
+            ShouldLogWarningOnce("collision-shape-mismatch:" + fsmp.bodyName))
+            SKSE::log::warn(
+                "[HCBF] hair collision '{}' does not match the unmorphed Body (median distance {:.2f}). Hair may float or clip. Build this collision mesh in BodySlide with the same preset as the body mesh (zeroed sliders for OBody).",
+                fsmp.bodyName, median);
 
         if (g_runtimeOptions.diagnosticsEnabled) {
             SKSE::log::info(
@@ -1113,7 +1115,7 @@ namespace {
 
 #include "detail/collision_rebuild.inl"
 
-#include "detail/hair_survey.inl"
+#include "detail/hair_detect.inl"
 
 #include "detail/body_lifecycle.inl"
 
@@ -1168,7 +1170,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     }
     LoadRuntimeOptions();
     SKSE::log::info("[HCBF] build tag: {}", HCBF_BUILD_TAG);
-    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (hair targets: HP2, HP2B and BDO Full/Mid/Mini; official FSMP, no FSMP fork required)");
+    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (official FSMP; hair collision auto-detection={})", g_runtimeOptions.autoDetectHair);
     if (const auto* papyrus = SKSE::GetPapyrusInterface()) {
         if (!papyrus->Register(RegisterPapyrusFunctions)) {
             SKSE::log::error("[HCBF] failed to register Papyrus native functions");

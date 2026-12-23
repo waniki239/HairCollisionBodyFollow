@@ -9,6 +9,23 @@
 4. **Ask FSMP to read it.** `DynamicHDT.ResetPhysics(player, false)` rebuilds the player's physics from the mesh and
    keeps the current bone poses.
 
+## Finding the collision mesh
+
+Hair MODs name this mesh differently, so HCBF looks at the shapes on the player's face node and picks the one that
+(1) hangs on body bones (at least 80 %), (2) is a `per-triangle-shape` in the hair's FSMP XML, and (3) lies on the
+unmorphed body (at least 90 % of the vertices within 3 units). Each shape is judged once. Measured values:
+
+| Shape | Body bones | Within 3 units | Median distance |
+|---|---|---|---|
+| `_HP2colWigMid` (Hair Pack 02) | 28 of 29 | 98 % | 0.084 |
+| `VirtualHairCollision_2` (KS Hairdos SMP) | 18 of 18 | 100 % | 0.000 |
+| `collision body` (Xing) | 47 of 47 | 100 % | 0.051 |
+| closest non-match, a hair strand mesh | 0 of 20 | 93 % | 1.151 |
+
+HP2, HP2B, BDO and KS Hairdos SMP names are accepted without the tests.
+
+## Safety
+
 HCBF never writes to FSMP's internal data and changes no files. On a reset or load, the original mesh data is put back.
 
 ## FSMP interface

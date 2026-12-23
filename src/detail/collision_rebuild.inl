@@ -189,6 +189,8 @@
         g_rebuildPendingSinceNs = 0;
     }
 
+    bool IsExcludedHairShape(std::string_view name);  // hair_detect.inl
+
     void CollectRebuildGeometries(RE::NiAVObject* root, std::vector<RE::BSGeometry*>& out)
     {
         std::vector<RE::NiAVObject*> stack{root};
@@ -200,7 +202,7 @@
                 continue;
             if (auto* geometry = object->AsGeometry()) {
                 const char* name = geometry->name.c_str();
-                if (IsSupportedHairCollisionShape(name) &&
+                if (IsListedHairCollisionShape(name) && !IsExcludedHairShape(name) &&
                     std::find(out.begin(), out.end(), geometry) == out.end())
                     out.push_back(geometry);
             } else if (auto* node = object->AsNode()) {
@@ -519,7 +521,9 @@
         }
     }
 
-    void SurveyPlayerHair(RE::PlayerCharacter* player);  // hair_survey.inl
+    // hair_detect.inl
+    void DetectHairCollisions(RE::PlayerCharacter* player);
+    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out);
 
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
@@ -529,10 +533,11 @@
         if (!root)
             return;
 
-        SurveyPlayerHair(player);
+        DetectHairCollisions(player);
 
         std::vector<RE::BSGeometry*> found;
         CollectRebuildGeometries(root, found);
+        CollectDetectedHairShapes(player, found);
         for (auto it = g_rebuildTargets.begin(); it != g_rebuildTargets.end();) {
             const auto position = std::find(found.begin(), found.end(), it->geometry.get());
             bool keep = position != found.end() &&
