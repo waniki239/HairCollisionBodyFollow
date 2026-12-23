@@ -1,16 +1,22 @@
-# HairCollisionBodyFollow (HCBF) v0.3.0
+# HairCollisionBodyFollow (HCBF) v0.4.0
 
-**HCBF now works with official FSMP.** The modified FSMP build is no longer needed.
+**HCBF now finds the body collision mesh of the hair by itself**, so it is no longer limited to a few hair packs.
 
-## Changes in v0.3.0
-- New method: HCBF moves the vertices of the player's hair-collision mesh and asks FSMP, through its public function
-  `DynamicHDT.ResetPhysics`, to rebuild the player's physics once per body change. Before, a modified FSMP was required.
-- No per-frame work any more. HCBF is active only when the body, the armor body mesh or the hair changes.
-- New setting `[FSMP] RebuildDelayMs=400`. `[Mapping] SkipUnchangedWriteback` is no longer used and is ignored.
+## Changes in v0.4.0
+- Automatic detection for the SMP hair chosen in RaceMenu. Checked with Hair Pack 02 / BDO, KS Hairdos SMP and the
+  Xing / Dint999 / Fuse00 RaceMenu hair pack. Works for hair stored as BSTriShape or BSDynamicTriShape.
+- New INI section `[Hair]`: `AutoDetect`, `Include`, `Exclude`.
+- The log warns when a hair collision mesh was built with another body preset than the body mesh.
+
+## Important
+Build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders if you use OBody).
+
+## Upgrading from v0.3.0
+Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).
 
 ## Upgrading from v0.2.x
 - Replace `HairCollisionBodyFollow.dll` and `.ini` in `Data\SKSE\Plugins`.
-- Reinstall official FSMP 4.1.1 in place of the HCBF build of FSMP. That build still works with v0.3.0, but it has no
+- Reinstall official FSMP 4.1.1 in place of the HCBF build of FSMP. That build still works with newer HCBF versions, but it has no
   advantage any more and will not be updated.
 
 ## Requirements
@@ -21,6 +27,7 @@
 - The hair collision follows about one second after the body change.
 - FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
   not rebuilt. Not seen in testing; the FSMP 4.2.0 development source no longer has this limit.
+- Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works). Only the player is handled.
 

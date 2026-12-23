@@ -1,7 +1,7 @@
-# リリース手順チェックリスト（HCBF v0.3.0）
+# リリース手順チェックリスト（HCBF v0.4.0）
 
 ## 1. パッケージを作る
-- [ ] `version.txt` を `v0.3.0` にする（CMakeLists.txt と vcpkg.json は `0.3.0`）。
+- [ ] `version.txt` を `v0.4.0` にする（CMakeLists.txt と vcpkg.json は `0.4.0`）。
 - [ ] `feature/**` か `ci/**` ブランチへ push し、Actions の成果物（Artifacts）の zip を使う（`Enabled=0` でなければ止まる）。
 - [ ] zip の中身を確認する。
   - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`
@@ -11,8 +11,8 @@
 ## 2. 動作確認（公式 FSMP 4.1.1）
 - [ ] ログに `connected to FSMP Plugin API 2.0.0` と `physics rebuild requested` が出る。error が出ない。
 - [ ] 体型の変化、防具の着替え、RaceMenu での髪型変更、ロードの後に髪が追従する。
+- [ ] ログの `[HCBF][DETECT]` で、体用のコリジョンだけが `followed` になっている。
 - [ ] 一人称で体型を変え、三人称に戻しても追従している。
 
 ## 3. 公開
-- [ ] GitHub の Releases でタグ `v0.3.0` を `main` に付け、zip を添付し、`RELEASE-NOTES.md` を説明に貼る。
-- [ ] FSMP フォーク（`hdtSMP64-HCBF`）の README に「HCBF v0.3.0 以降では不要」と追記する。
+- [ ] GitHub の Releases でタグ `v0.4.0` を `main` に付け、zip を添付し、`RELEASE-NOTES.md` を説明に貼る。
