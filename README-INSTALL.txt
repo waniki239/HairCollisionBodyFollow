@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.3.0
+HairCollisionBodyFollow (HCBF) v0.4.0
 ======================================
 
 [English]
@@ -6,13 +6,16 @@ HairCollisionBodyFollow (HCBF) v0.3.0
 WHAT IT DOES
 HCBF makes the hair collision proxy meshes of FSMP (HDT-SMP) follow the player's 3BA body shape, so hair
 does not clip through a morphed body (RaceMenu / OBody / weight changes / armor body meshes).
-Supported collision meshes (exact names): _HP2colWigFull / Mid / Mini, _HP2BcolWigFull / Mid / Mini,
-_BDO_colHFullBDO / MidBDO / MiniBDO. Only the player is handled.
+Works with SMP hair chosen in RaceMenu that has its own body collision mesh; the mesh is found automatically.
+Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the Xing / Dint999 / Fuse00 hair pack and
+Koralina's hair. Only the player is handled.
 
 REQUIREMENTS
 - Skyrim Special Edition with SKSE (developed and tested on Skyrim SE 1.6.1170; other runtimes are untested).
 - 3BA body (the body shape must be named "3BA").
 - Official FSMP 4.1.1 (tested). No modified FSMP is needed.
+- Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for
+  OBody). A mesh built for another shape is fitted automatically.
 
 INSTALL
 1. Install this ZIP with your mod manager, or copy its SKSE and Scripts folders into Data.
@@ -29,6 +32,8 @@ SETTINGS (HairCollisionBodyFollow.ini)
 [Diagnostics] Enabled=0   keep 0 for normal play (1 only when asked to collect diagnostics)
 [Mapping] RebuildOnWiderRestBody=1   default is recommended
 [BodyChange] ConfirmWithoutNotify=1   no MOD cooperation required
+[Hair] AutoDetect=1, Include=, Exclude=   the collision mesh is found automatically; names can be added or excluded
+[Hair] FitToBody=1   0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
 [FSMP] RebuildDelayMs=400   how long (ms) the body must stay unchanged before the physics is rebuilt
 
 KNOWN LIMITS
@@ -41,6 +46,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Only the player's collision meshes are handled.
+- If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
 OTHER MODS' FILES
 HCBF does not modify or include any files from hair MODs. It only adjusts the collision vertices in memory while
@@ -60,13 +66,15 @@ FSMP (hdtSMP64) by DaymareOn et al. is required but not included. CommonLibSSE-N
 機能
 FSMP（HDT-SMP）の髪のコリジョン用メッシュを、プレイヤーの 3BA ボディ形状に追従させ、
 RaceMenu / OBody / 体重変化 / 防具のボディメッシュ変更後も髪が体を貫通しないようにします。
-対象のコリジョンメッシュ（完全一致の名前）: _HP2colWigFull / Mid / Mini、_HP2BcolWigFull / Mid / Mini、
-_BDO_colHFullBDO / MidBDO / MiniBDO。対象はプレイヤーのみです。
+RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つものに対応します。コリジョンは自動で見つけます。
+確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。対象はプレイヤーのみです。
 
 必要なもの
 - SKSE 導入済みの Skyrim Special Edition（Skyrim SE 1.6.1170 で開発・確認。他のバージョンは未確認）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
 - 公式の FSMP 4.1.1（確認済み）。改造版の FSMP は不要です。
+- 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
+  違う体型で作ったコリジョンは、自動で体に合わせます。
 
 導入
 1. この zip を MOD マネージャーで入れるか、中の SKSE と Scripts フォルダを Data へコピーします。
@@ -83,6 +91,8 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 [Diagnostics] Enabled=0   通常は 0 のまま（診断を取るときだけ 1）
 [Mapping] RebuildOnWiderRestBody=1   既定値を推奨
 [BodyChange] ConfirmWithoutNotify=1   MOD の連携は不要
+[Hair] AutoDetect=1、Include=、Exclude=   コリジョンは自動で見つけます。形状名の追加と除外もできます
+[Hair] FitToBody=1   0 = 厚い衣装用などにわざと大きく作ったコリジョンを、そのまま使う
 [FSMP] RebuildDelayMs=400   体型の変化が落ち着いてから物理を作り直すまでの時間（ミリ秒）
 
 既知の制限
@@ -94,6 +104,8 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - 対象はプレイヤーのコリジョンメッシュだけです。
+- DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
+  Exclude= に形状名を書く）。
 
 他の MOD のファイルについて
 HCBF は髪型 MOD のファイルを改変せず、同梱もしていません。ゲームの実行中に、メモリ上でコリジョンの頂点位置を

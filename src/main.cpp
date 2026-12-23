@@ -9,11 +9,17 @@
 #include <SKSE/SKSE.h>
 #include <RE/B/BSAtomic.h>
 #include <RE/B/BSDynamicTriShape.h>
+#include <RE/N/NiExtraData.h>
+#include <RE/B/BSFaceGenModel.h>
+#include <RE/B/BSFaceGenModelExtraData.h>
+#include <RE/B/BSFaceGenNiNode.h>
 #include <RE/B/BSGeometry.h>
 #include <RE/B/BSTriShape.h>
 #include <RE/N/NiNode.h>
+#include <RE/N/NiSkinData.h>
 #include <RE/N/NiSkinInstance.h>
 #include <RE/N/NiSkinPartition.h>
+#include <RE/N/NiStringExtraData.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/B/BipedAnim.h>
 #include <RE/B/BipedObjects.h>
@@ -49,14 +55,17 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <format>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <thread>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -147,6 +156,7 @@ namespace {
         bool usesBoundingSphere{};
         std::string bodyName;
         std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;  // surface of the collision mesh, for collision_fit.inl
     };
 
     struct VertexMapping {
@@ -316,6 +326,11 @@ namespace {
         bool confirmWithoutNotify{true};
         // [FSMP] RebuildDelayMs: how long the Body must stay unchanged before one physics rebuild is requested.
         std::uint32_t rebuildDelayMs{400};
+        // [Hair] see hair_detect.inl. Names are stored in lower case.
+        bool autoDetectHair{true};
+        bool fitHairToBody{true};
+        std::vector<std::string> includedHairShapes;
+        std::vector<std::string> excludedHairShapes;
     };
     RuntimeOptions g_runtimeOptions;
     std::filesystem::path g_configPath;
@@ -354,14 +369,14 @@ namespace {
         "_BDO_colHFullBDO", "_BDO_colHMidBDO", "_BDO_colHMiniBDO",
     };
 
-    bool IsSupportedHairCollisionShape(std::string_view name) noexcept
+    bool IsListedHairCollisionShape(std::string_view name) noexcept
     {
         return std::find(kHairCollisionShapes.begin(), kHairCollisionShapes.end(), name) != kHairCollisionShapes.end();
     }
 
     bool IsWatchedShape(const std::string& name)
     {
-        return IsBodyShape(name) || IsSupportedHairCollisionShape(name);
+        return IsBodyShape(name) || IsListedHairCollisionShape(name);
     }
 
     bool ShouldLogWarningOnce(const std::string& key)
@@ -487,6 +502,8 @@ namespace {
     }
 
 #include "detail/spatial_grid.inl"
+
+#include "detail/collision_fit.inl"
 
     std::size_t g_lastLoggedAcceptedTriangles = 0; // log only when the count changes
 
@@ -622,6 +639,38 @@ namespace {
         g_bodySnapshotPublishedAtNs.store(SteadyNowNs(), std::memory_order_release);
     }
 
+    // Fits are kept, because the game rebuilds the head several times after a load. Rebuild worker only: one at a time.
+    std::shared_ptr<const CollisionFit> FitHairCollision(const FsmpBaselineCapture& hair, const BodyDeformationSnapshot& body)
+    {
+        struct Entry {
+            std::vector<Vec3> hair, surface;
+            std::shared_ptr<const CollisionFit> fit;
+        };
+        static std::mutex mutex;
+        static std::vector<Entry> cache;
+        std::lock_guard lock(mutex);
+        const auto same = [](const std::vector<Vec3>& a, const std::vector<Vec3>& b) {
+            return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Vec3)) == 0;
+        };
+        for (const auto& entry : cache) {
+            if (same(entry.hair, hair.positions) && same(entry.surface, body.baseline))
+                return entry.fit;
+        }
+        const auto startNs = SteadyNowNs();
+        auto fit = std::make_shared<const CollisionFit>(FitCollisionToBody(
+            hair.positions, hair.triangles, body.baseline, body.triangles, g_runtimeOptions.fitHairToBody));
+        if (!fit->positions.empty())
+            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, {:.0f} ms)",
+                            hair.bodyName, fit->medianBefore, fit->medianAfter, (SteadyNowNs() - startNs) / 1.0e6);
+        else if (fit->mismatch)
+            SKSE::log::warn("[HCBF][FIT] hair collision '{}' does not match the unmorphed Body (median distance {:.3f}) and is used as it is. Hair may float or clip; build this mesh in BodySlide with the same preset as the body (zeroed sliders for OBody).",
+                            hair.bodyName, fit->medianBefore);
+        if (cache.size() >= 8)
+            cache.erase(cache.begin());
+        cache.push_back({hair.positions, body.baseline, fit});
+        return fit;
+    }
+
     bool BuildFsmpMapping(const FsmpBaselineCapture& fsmp,
                           const BodyDeformationSnapshot& body,
                           const FsmpMappingSnapshot* previous,
@@ -716,6 +765,13 @@ namespace {
         }
         out.vertices.reserve(fsmp.positions.size());
 
+        // A collision mesh built for another body shape is fitted to the unmorphed Body first. Only the anchors use
+        // the fitted positions; baselinePositions stay as authored, because they identify the mesh.
+        std::shared_ptr<const CollisionFit> fit;
+        if (!reusePreviousAnchors && body.baselineIsRest)
+            fit = FitHairCollision(fsmp, body);
+        const auto& authoredPositions = fit && !fit->positions.empty() ? fit->positions : fsmp.positions;
+
         std::vector<float> distances;
         std::vector<float> offsetMagnitudes;
         distances.reserve(fsmp.positions.size());
@@ -730,7 +786,7 @@ namespace {
         const auto gridBuildElapsedMs = (SteadyNowNs() - gridBuildStartedAtNs) / 1.0e6;
         const auto nearestSearchStartedAtNs = SteadyNowNs();
         for (std::size_t i = 0; i < fsmp.positions.size(); ++i) {
-            const auto& fsmpPosition = fsmp.positions[i];
+            const auto& fsmpPosition = authoredPositions[i];
             if (!IsFiniteVec3(fsmpPosition))
                 return false;
 
@@ -809,7 +865,6 @@ namespace {
             fsmp.bodyId, fsmp.bodyName, body.generation, body.revision, fsmp.positions.size(), body.triangles.size(),
             mean, median, p95, maxDistance, distanceOver1, distanceOver2, distanceOver5,
             distanceOver10, offsetMedian, offsetP95, offsetMax);
-
         if (g_runtimeOptions.diagnosticsEnabled) {
             SKSE::log::info(
                 "[HCBF][TIMING] mapping-build bodyId={} generation={} mode={} gridBuildMs={:.3f} nearestSearchMs={:.3f} mappingCoreMs={:.3f}",
@@ -1099,6 +1154,8 @@ namespace {
 
 #include "detail/collision_rebuild.inl"
 
+#include "detail/hair_detect.inl"
+
 #include "detail/body_lifecycle.inl"
 
     void OnSKSEMessage(SKSE::MessagingInterface::Message* message)
@@ -1152,7 +1209,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     }
     LoadRuntimeOptions();
     SKSE::log::info("[HCBF] build tag: {}", HCBF_BUILD_TAG);
-    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (hair targets: HP2, HP2B and BDO Full/Mid/Mini; official FSMP, no FSMP fork required)");
+    SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (official FSMP; hair collision auto-detection={})", g_runtimeOptions.autoDetectHair);
     if (const auto* papyrus = SKSE::GetPapyrusInterface()) {
         if (!papyrus->Register(RegisterPapyrusFunctions)) {
             SKSE::log::error("[HCBF] failed to register Papyrus native functions");

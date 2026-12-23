@@ -189,6 +189,8 @@
         g_rebuildPendingSinceNs = 0;
     }
 
+    bool IsExcludedHairShape(std::string_view name);  // hair_detect.inl
+
     void CollectRebuildGeometries(RE::NiAVObject* root, std::vector<RE::BSGeometry*>& out)
     {
         std::vector<RE::NiAVObject*> stack{root};
@@ -200,7 +202,7 @@
                 continue;
             if (auto* geometry = object->AsGeometry()) {
                 const char* name = geometry->name.c_str();
-                if (IsSupportedHairCollisionShape(name) &&
+                if (IsListedHairCollisionShape(name) && !IsExcludedHairShape(name) &&
                     std::find(out.begin(), out.end(), geometry) == out.end())
                     out.push_back(geometry);
             } else if (auto* node = object->AsNode()) {
@@ -209,6 +211,21 @@
                     stack.push_back(children[i].get());
             }
         }
+    }
+
+    std::vector<Triangle> ReadRebuildTriangles(const RE::NiSkinPartition& skinPartition)
+    {
+        std::vector<Triangle> out;
+        for (std::uint32_t p = 0; p < skinPartition.numPartitions; ++p) {
+            const auto& part = skinPartition.partitions[p];
+            for (std::uint32_t t = 0; part.triList && t < part.triangles; ++t) {
+                const Triangle triangle{part.triList[t * 3], part.triList[t * 3 + 1], part.triList[t * 3 + 2]};
+                if (triangle.a < skinPartition.vertexCount && triangle.b < skinPartition.vertexCount &&
+                    triangle.c < skinPartition.vertexCount)
+                    out.push_back(triangle);
+            }
+        }
+        return out;
     }
 
     void AddRebuildTarget(RE::BSGeometry* geometry, std::uint32_t ownerFormId)
@@ -221,6 +238,7 @@
         target.geometry.reset(geometry);
         target.skin = skin;
         std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;
         bool readable = false;
         {
             {
@@ -229,6 +247,8 @@
             }
             RebuildMeshLock lock(geometry, *skin);
             readable = ReadRebuildPositions(geometry, target.authored.get(), positions);
+            if (readable)
+                triangles = ReadRebuildTriangles(*target.authored);
         }
         const std::string name = geometry->name.c_str();
         target.dynamicData = RebuildDynamicData(geometry);
@@ -250,6 +270,7 @@
             capture->ownerFormId = ownerFormId;
             capture->bodyName = name;
             capture->positions = positions;
+            capture->triangles = std::move(triangles);
             target.written = std::move(positions);
             target.capture = std::move(capture);
             SKSE::log::info("[HCBF][REBUILD] collision mesh found name='{}' target={} vertices={} positions={}",
@@ -519,6 +540,10 @@
         }
     }
 
+    // hair_detect.inl
+    void DetectHairCollisions(RE::PlayerCharacter* player);
+    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out);
+
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
     {
@@ -527,8 +552,11 @@
         if (!root)
             return;
 
+        DetectHairCollisions(player);
+
         std::vector<RE::BSGeometry*> found;
         CollectRebuildGeometries(root, found);
+        CollectDetectedHairShapes(player, found);
         for (auto it = g_rebuildTargets.begin(); it != g_rebuildTargets.end();) {
             const auto position = std::find(found.begin(), found.end(), it->geometry.get());
             bool keep = position != found.end() &&
