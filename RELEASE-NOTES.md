@@ -3,6 +3,8 @@
 **HCBF now finds the body collision mesh of the hair by itself**, so it is no longer limited to a few hair packs.
 
 ## Changes in v0.4.1
+- Fixed: after changing to another hair, morphing the body and changing back, the collision mesh was attached to slightly wrong
+  places of the body (hair could sink in) until the game was loaded again.
 - A hair is no longer skipped when another hair with the same collision shape name and vertex count was rejected earlier in
   the same game session.
 - A cached fit is reused only when the triangles match too. The `[HCBF][FIT]` log line shows the largest vertex move.

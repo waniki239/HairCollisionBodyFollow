@@ -165,6 +165,7 @@ namespace {
         Vec3 closestBodyPoint{};
         float surfaceDistance{};
         Vec3 offset{};  // FSMP collision vertex minus its mapped Body surface anchor.
+        Vec3 restBodyPoint{};  // the anchor on the unmorphed Body; valid while anchorBaselineIsRest
     };
 
     struct FsmpMappingSnapshot {
@@ -739,7 +740,13 @@ namespace {
             previous->bodyGeneration == body.generation &&
             previous->trackingEpoch == fsmp.trackingEpoch;
 
-        const auto& mappingSurface = reusePreviousAnchors ? body.positions : body.baseline;
+        // Remap on the unmorphed shapes when both are known. The stored live anchors are only right while the Body keeps
+        // the shape it had when they were last refreshed: after another hair was worn meanwhile, the Body may have been
+        // morphed, and projecting old live positions onto it would attach the vertices to the wrong places.
+        const bool remapOnRestShape = reusePreviousAnchors && !reuseSameGenerationBarycentrics &&
+            previous->anchorBaselineIsRest && body.baselineIsRest;
+
+        const auto& mappingSurface = reusePreviousAnchors && !remapOnRestShape ? body.positions : body.baseline;
         if (!reusePreviousAnchors && !rebuildOnWiderRestBody) {
             SKSE::log::warn(
                 "[HCBF] FSMP mapping has no reusable previous anchors; using initial Body baseline bodyId={} name='{}' bodyGeneration={} fsmpVertices={}",
@@ -817,7 +824,8 @@ namespace {
                 closest.distanceSquared = 0.0f;
                 offset = previousVertex.offset;
             } else {
-                const Vec3 query = reusePreviousAnchors ? previous->vertices[i].closestBodyPoint : fsmpPosition;
+                const Vec3 query = remapOnRestShape ? previous->vertices[i].restBodyPoint :
+                    (reusePreviousAnchors ? previous->vertices[i].closestBodyPoint : fsmpPosition);
                 if (!IsFiniteVec3(query))
                     return false;
                 bestDistanceSquared = std::numeric_limits<float>::max();
@@ -833,7 +841,9 @@ namespace {
             const float distance = std::sqrt(bestDistanceSquared);
             if (!std::isfinite(distance) || !IsFiniteVec3(offset))
                 return false;
-            out.vertices.push_back({closestTriangle, closest.barycentric, closest.point, distance, offset});
+            // The rest anchor is kept from the first mapping, so a narrower Body in between does not wear it down.
+            const Vec3 restPoint = reusePreviousAnchors ? previous->vertices[i].restBodyPoint : closest.point;
+            out.vertices.push_back({closestTriangle, closest.barycentric, closest.point, distance, offset, restPoint});
             distances.push_back(distance);
             offsetMagnitudes.push_back(std::sqrt(LengthSquared(offset)));
             distanceSum += distance;
@@ -862,7 +872,7 @@ namespace {
         SKSE::log::info(
             "[HCBF] FSMP mapping complete mode={} bodyId={} name='{}' bodyGeneration={} bodyRevision={} vertices={} bodyTriangles={} anchorDistanceMean={:.4f} median={:.4f} p95={:.4f} max={:.4f} over1={} over2={} over5={} over10={} offsetMedian={:.4f} offsetP95={:.4f} offsetMax={:.4f}",
             reuseSameGenerationBarycentrics ? "reuse-same-generation-barycentric" :
-                (reusePreviousAnchors ? "remap-preserved-anchor" :
+                (remapOnRestShape ? "remap-rest-anchor" : reusePreviousAnchors ? "remap-preserved-anchor" :
                     (rebuildOnWiderRestBody ? "rebuild-wider-rest-body" : "initial-fsmp-to-body")),
             fsmp.bodyId, fsmp.bodyName, body.generation, body.revision, fsmp.positions.size(), body.triangles.size(),
             mean, median, p95, maxDistance, distanceOver1, distanceOver2, distanceOver5,
@@ -872,7 +882,7 @@ namespace {
                 "[HCBF][TIMING] mapping-build bodyId={} generation={} mode={} gridBuildMs={:.3f} nearestSearchMs={:.3f} mappingCoreMs={:.3f}",
                 fsmp.bodyId, body.generation,
                 reuseSameGenerationBarycentrics ? "reuse-same-generation-barycentric" :
-                    (reusePreviousAnchors ? "remap-preserved-anchor" :
+                    (remapOnRestShape ? "remap-rest-anchor" : reusePreviousAnchors ? "remap-preserved-anchor" :
                         (rebuildOnWiderRestBody ? "rebuild-wider-rest-body" : "initial-fsmp-to-body")),
                 gridBuildElapsedMs, nearestSearchElapsedMs, mappingBuildElapsedMs);
         }
