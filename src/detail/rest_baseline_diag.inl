@@ -84,7 +84,6 @@
         double meanDisplacement{0.0};
         float maxDisplacement{0.0f};
         std::size_t edges{0};
-        double knownFraction{1.0};  // < 1 for multi-partition references
     };
 
     RestComparison CompareRestWithLive(const NifRestShape& ref, const ShapeState& live)
@@ -101,12 +100,6 @@
         if (!result.vertexCountMatch)
             return result;
 
-        const bool allKnown = ref.known.empty();
-        const auto isKnown = [&](std::size_t i) { return allKnown || ref.known[i] != 0; };
-        result.knownFraction = allKnown || ref.positions.empty()
-            ? 1.0
-            : static_cast<double>(ref.knownCount) / static_cast<double>(ref.positions.size());
-
         const auto length = [](const Vec3& a, const Vec3& b) {
             const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
             return std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -119,8 +112,6 @@
                 continue;
             const std::uint32_t edge[3][2] = {{t.a, t.b}, {t.b, t.c}, {t.c, t.a}};
             for (const auto& e : edge) {
-                if (!isKnown(e[0]) || !isKnown(e[1]))
-                    continue;
                 const float refLen = length(ref.positions[e[0]], ref.positions[e[1]]);
                 if (refLen < 1.0e-6f)
                     continue;
@@ -141,8 +132,6 @@
         double sum = 0.0;
         std::size_t used = 0;
         for (std::size_t i = 0; i < count; ++i) {
-            if (!isKnown(i))
-                continue;
             ++used;
             const float d = length(live.vertices[i], ref.positions[i]);
             if (!std::isfinite(d))
@@ -188,7 +177,7 @@
     {
         const bool edgeOk = cmp.edges > 0 && cmp.edgeMedian >= 0.5f && cmp.edgeMedian <= 2.0f &&
             cmp.edgeP99 < 5.0f;
-        return cmp.vertexCountMatch && cmp.triangleHashMatch && edgeOk && cmp.knownFraction >= 0.9;
+        return cmp.vertexCountMatch && cmp.triangleHashMatch && edgeOk;
     }
 
     // Collects the model paths of every worn biped object (slot 32 first), so that
@@ -234,49 +223,6 @@
         return paths;
     }
 
-    // Vertices outside partition 0 have no rest position in the file. The morph
-    // displacement (live - rest) is smooth over the body, so it is estimated from
-    // the nearest known vertices (inverse-distance weighted, by live position) and
-    // subtracted from the live position. Offline hold-out on a 3BA body: mean error
-    // 0.3 units (using the live position unchanged: 2-3).
-    void FillUnknownRestVertices(std::vector<Vec3>& rest, const std::vector<std::uint8_t>& known,
-                                 const std::vector<Vec3>& live)
-    {
-        constexpr std::size_t kNearest = 8;
-        std::vector<std::uint32_t> knownIndices;
-        knownIndices.reserve(rest.size());
-        for (std::size_t i = 0; i < rest.size(); ++i)
-            if (known[i])
-                knownIndices.push_back(static_cast<std::uint32_t>(i));
-        std::vector<std::pair<float, std::uint32_t>> nearest;
-        nearest.reserve(knownIndices.size());
-        for (std::size_t i = 0; i < rest.size(); ++i) {
-            if (known[i])
-                continue;
-            if (knownIndices.size() < kNearest) {
-                rest[i] = live[i];
-                continue;
-            }
-            nearest.clear();
-            for (const auto k : knownIndices) {
-                const float dx = live[k].x - live[i].x, dy = live[k].y - live[i].y, dz = live[k].z - live[i].z;
-                nearest.emplace_back(dx * dx + dy * dy + dz * dz, k);
-            }
-            std::partial_sort(nearest.begin(), nearest.begin() + kNearest, nearest.end());
-            double wsum = 0.0, dx = 0.0, dy = 0.0, dz = 0.0;
-            for (std::size_t n = 0; n < kNearest; ++n) {
-                const auto k = nearest[n].second;
-                const double w = 1.0 / std::pow(std::sqrt(static_cast<double>(nearest[n].first)) + 0.5, 2.0);
-                wsum += w;
-                dx += w * (live[k].x - rest[k].x);
-                dy += w * (live[k].y - rest[k].y);
-                dz += w * (live[k].z - rest[k].z);
-            }
-            rest[i] = Vec3{live[i].x - static_cast<float>(dx / wsum), live[i].y - static_cast<float>(dy / wsum),
-                           live[i].z - static_cast<float>(dz / wsum)};
-        }
-    }
-
     // Returns the validated rest positions for the live Body, or false.
     bool TryBuildRestBaseline(const ShapeState& live, std::vector<Vec3>& out, std::string& why)
     {
@@ -314,11 +260,8 @@
                 continue;
             }
             out = candidate.shape.positions;
-            if (!candidate.shape.known.empty())
-                FillUnknownRestVertices(out, candidate.shape.known, live.vertices);
-            why = path + (cmp.hashChecked ? "" : " partial(multi-partition, unknown vertices estimated from neighbours: known=" +
-                          std::to_string(candidate.shape.knownCount) + "/" + std::to_string(out.size()) +
-                          ", no triangle hash)") + " meanDisp=" + std::to_string(cmp.meanDisplacement) +
+            why = path + (cmp.hashChecked ? "" : " partitions=" + std::to_string(candidate.shape.partitionCount)) +
+                  " meanDisp=" + std::to_string(cmp.meanDisplacement) +
                   " maxDisp=" + std::to_string(cmp.maxDisplacement);
             return true;
         }
@@ -402,11 +345,11 @@
                 }
                 const auto cmp = CompareRestWithLive(candidate.shape, live);
                 SKSE::log::info(
-                    "[HCBF][REST] candidate='{}' refVertices={} refTriangles={} refHash={:016x} vertexCountMatch={} triangleHashMatch={} hashChecked={} partitions={} edgeRatioMedian={:.3f} edgeRatioP99={:.3f} edges={} knownFraction={:.3f} liveVsRefMeanDisp={:.4f} maxDisp={:.4f} wouldAccept={}",
+                    "[HCBF][REST] candidate='{}' refVertices={} refTriangles={} refHash={:016x} vertexCountMatch={} triangleHashMatch={} hashChecked={} partitions={} edgeRatioMedian={:.3f} edgeRatioP99={:.3f} edges={} liveVsRefMeanDisp={:.4f} maxDisp={:.4f} wouldAccept={}",
                     path, candidate.shape.positions.size(), candidate.shape.triangles.size(),
                     candidate.shape.triangleHash, cmp.vertexCountMatch, cmp.triangleHashMatch,
                     cmp.hashChecked, candidate.shape.partitionCount,
-                    cmp.edgeMedian, cmp.edgeP99, cmp.edges, cmp.knownFraction, cmp.meanDisplacement, cmp.maxDisplacement,
+                    cmp.edgeMedian, cmp.edgeP99, cmp.edges, cmp.meanDisplacement, cmp.maxDisplacement,
                     IsRestComparisonAccepted(cmp));
                 // Same order as TryBuildRestBaseline: stop at the first acceptable file so
                 // later slots are not read at all.

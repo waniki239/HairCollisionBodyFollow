@@ -66,6 +66,7 @@
 #include <thread>
 #include <mutex>
 #include <set>
+#include <tuple>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -667,11 +668,11 @@ namespace {
         auto fit = std::make_shared<const CollisionFit>(FitCollisionToBody(
             hair.positions, hair.triangles, body.baseline, body.triangles, g_runtimeOptions.fitHairToBody));
         if (!fit->positions.empty())
-            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, max move {:.3f}, {:.0f} ms)",
-                            hair.bodyName, fit->medianBefore, fit->medianAfter, fit->maxMove, (SteadyNowNs() - startNs) / 1.0e6);
+            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, 90% within {:.3f} -> {:.3f}, max move {:.3f}, {:.0f} ms)",
+                            hair.bodyName, fit->medianBefore, fit->medianAfter, fit->p90Before, fit->p90After, fit->maxMove, (SteadyNowNs() - startNs) / 1.0e6);
         else if (fit->mismatch)
-            SKSE::log::warn("[HCBF][FIT] hair collision '{}' does not match the unmorphed Body (median distance {:.3f}) and is used as it is. Hair may float or clip; build this mesh in BodySlide with the same preset as the body (zeroed sliders for OBody).",
-                            hair.bodyName, fit->medianBefore);
+            SKSE::log::warn("[HCBF][FIT] hair collision '{}' does not match the unmorphed Body (median distance {:.3f}, 90% within {:.3f}) and is used as it is. Hair may float or clip; build this mesh in BodySlide with the same preset as the body (zeroed sliders for OBody).",
+                            hair.bodyName, fit->medianBefore, fit->p90Before);
         if (cache.size() >= 8)
             cache.erase(cache.begin());
         cache.push_back({hair.positions, body.baseline, hair.triangles, body.triangles, fit});
@@ -942,6 +943,33 @@ namespace {
         }
     }
 
+    // A partition whose vertex buffer covers the whole shape, or nullptr when that cannot be shown.
+    const RE::NiSkinPartition::Partition* ShapeWidePartition(const RE::NiSkinPartition& skinPartition)
+    {
+        const auto& first = skinPartition.partitions[0];
+        bool sameBuffer = true;
+        for (std::uint32_t p = 0; p < skinPartition.numPartitions; ++p) {
+            const auto& part = skinPartition.partitions[p];
+            if (!part.buffData || !part.buffData->rawVertexData)
+                return nullptr;
+            sameBuffer &= part.buffData->rawVertexData == first.buffData->rawVertexData;
+        }
+        if (skinPartition.numPartitions == 1)
+            return first.vertices == skinPartition.vertexCount ? &first : nullptr;
+        if (sameBuffer)
+            return &first;
+        // Separate buffers: an index beyond the partition's own vertex count proves a full copy.
+        for (std::uint32_t p = 0; p < skinPartition.numPartitions; ++p) {
+            const auto& part = skinPartition.partitions[p];
+            const auto* indices = part.buffData->rawIndexData;
+            for (std::uint32_t i = 0; indices && i < part.triangles * 3u; ++i) {
+                if (indices[i] >= part.vertices)
+                    return &part;
+            }
+        }
+        return nullptr;
+    }
+
     bool CopyPositions(RE::NiSkinPartition* partition, std::vector<Vec3>& out,
                        const std::string& shapeName)
     {
@@ -950,11 +978,20 @@ namespace {
             return false;
         }
 
-        // NiSkinPartition::vertexCount is the shape-wide vertex count. Each
-        // Partition::buffData::rawVertexData contains only that partition's
-        // local vertices, so it must be read using part.vertices and remapped
-        // through part.vertexMap. Reading vertexCount entries from partitions[0]
-        // would run past the first partition's vertex buffer.
+        // Usually every partition uses one shape-wide vertex buffer (or its own full copy of it), in the order triList
+        // refers to; vertexMap only lists the vertices a partition uses. FSMP reads the first buffer the same way.
+        if (const auto* source = ShapeWidePartition(*partition)) {
+            const auto stride = source->vertexDesc.GetSize();
+            const auto offset = source->vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_POSITION);
+            if (stride >= offset + sizeof(float) * 3) {
+                out.resize(partition->vertexCount);
+                for (std::size_t i = 0; i < out.size(); ++i)
+                    std::memcpy(&out[i], source->buffData->rawVertexData + i * stride + offset, sizeof(float) * 3);
+                return true;
+            }
+        }
+
+        // Otherwise each buffer is taken to hold only its partition's vertices, placed through vertexMap.
         const bool reportWarnings = IsWatchedShape(shapeName) || g_runtimeOptions.diagnosticsEnabled;
         out.resize(partition->vertexCount);
         std::vector<std::uint8_t> seen(partition->vertexCount, 0);

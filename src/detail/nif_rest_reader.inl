@@ -11,17 +11,10 @@
         std::vector<Vec3> positions;
         std::vector<Triangle> triangles;
         std::uint64_t triangleHash{0};
-        // False when the shape has several skin partitions: triangles/hash are then
-        // not provided (validation against the live Body relies on vertex count and
-        // edge-length ratios).
+        // False when the shape has several skin partitions: the triangle list is then
+        // not compared (validation relies on vertex count and edge-length ratios).
         bool trianglesComplete{true};
         std::uint32_t partitionCount{1};
-        // Multi-partition shapes: the file's vertex buffer is partition-0 local order
-        // (local k -> shape index vertexMap[k]) followed by vertices that partition 0
-        // does not contain. Only partition 0 can be placed in shape-wide order, so
-        // positions[] is valid where known[i] != 0. Empty known[] means all known.
-        std::vector<std::uint8_t> known;
-        std::size_t knownCount{0};
     };
 
     inline std::uint64_t HashTriangleList(const std::vector<Triangle>& triangles) noexcept
@@ -93,9 +86,8 @@
     };
 
     // Returns false and fills `error` when the buffer is not a supported NIF or the
-    // named shape is absent. Single-partition shapes return shape-wide positions and
-    // triangles. Multi-partition shapes return positions only for the vertices that
-    // partition 0 contains (NifRestShape::known), without triangles.
+    // named shape is absent. The vertex data is one shape-wide buffer for all partitions.
+    // Shapes with several partitions return positions without triangles.
     inline bool ParseNifRestShape(const std::uint8_t* data,
                                   std::size_t size,
                                   std::string_view shapeName,
@@ -215,9 +207,7 @@
             const bool singlePartition = partitionCount == 1;
             if (!singlePartition) {
                 // Walk every partition to prove the layout is understood (the walk must
-                // end exactly at the block end), keeping partition 0's vertexMap.
-                std::vector<std::uint16_t> map0;
-                std::uint32_t vertices0 = 0;
+                // end exactly at the block end).
                 for (std::uint32_t p = 0; p < partitionCount; ++p) {
                     const auto nv = part.Read<std::uint16_t>();
                     const auto nt = part.Read<std::uint16_t>();
@@ -230,18 +220,7 @@
                         error = "unsupported multi-partition layout (strips or vertex counts)";
                         return false;
                     }
-                    if (hasMap) {
-                        if (p == 0) {
-                            map0.resize(nv);
-                            for (auto& v : map0) v = part.Read<std::uint16_t>();
-                            vertices0 = nv;
-                        } else {
-                            part.Skip(2ull * nv);
-                        }
-                    } else if (p == 0) {
-                        error = "partition 0 has no vertex map";
-                        return false;
-                    }
+                    if (hasMap) part.Skip(2ull * nv);
                     const auto hasWeights = part.Read<std::uint8_t>();
                     if (hasWeights) part.Skip(4ull * nweights * nv);
                     const auto hasFaces = part.Read<std::uint8_t>();
@@ -260,23 +239,6 @@
                     error = "unrecognized multi-partition layout";
                     return false;
                 }
-                if (vertices0 > vertexCount) {
-                    error = "partition 0 larger than the shape";
-                    return false;
-                }
-                std::vector<Vec3> shape(vertexCount);
-                out.known.assign(vertexCount, 0);
-                for (std::uint32_t k = 0; k < vertices0; ++k) {
-                    const auto s = map0[k];
-                    if (s >= vertexCount || out.known[s]) {
-                        error = "invalid partition 0 vertex map";
-                        return false;
-                    }
-                    shape[s] = out.positions[k];
-                    out.known[s] = 1;
-                }
-                out.positions = std::move(shape);
-                out.knownCount = vertices0;
                 out.triangles.clear();
                 out.triangleHash = 0;
                 out.trianglesComplete = false;
