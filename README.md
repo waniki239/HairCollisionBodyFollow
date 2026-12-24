@@ -16,7 +16,7 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 
 - Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
   VR is not supported.
-- 3BA body. BHUNP, UBE, plain CBBE and male bodies are not supported.
+- 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. UBE, plain CBBE and male bodies are not supported.
 - Official FSMP 4.1.1 with its scripts (tested). Later 2.x Plugin API versions should work but are untested.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
   for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
@@ -41,6 +41,8 @@ More: `docs/HOW-IT-WORKS.md`.
 Enabled=0                  ; 1 = detailed logs and CSV exports (restart the game)
 [Mapping]
 RebuildOnWiderRestBody=1
+[Body]
+BHUNP=1                    ; experimental; 0 = only 3BA
 [BodyChange]
 ProbeIntervalMs=1000       ; diagnostics only
 ConfirmWithoutNotify=1

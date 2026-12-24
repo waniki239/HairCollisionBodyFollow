@@ -7,7 +7,10 @@
 // the same way, while neighbours are kept moving together; the coupling is relaxed step by step. Vertices without a
 // valid partner (neck and hands beyond the edge of the Body mesh) just follow their neighbours.
 
-    constexpr float kFitMismatch = 0.3f;    // median distance from which a mesh counts as built for another shape
+    // A mesh counts as built for another shape from these distances on. The second one catches a mesh that fits most of
+    // the body but not, for example, the breasts.
+    constexpr float kFitMismatch = 0.3f;     // median
+    constexpr float kFitMismatchP90 = 0.5f;  // 90th percentile
     constexpr double kFitMinMatched = 0.3;  // share of vertices that must have a partner on the Body
     constexpr int kFitSteps = 12;
     constexpr int kFitRelaxations = 60;
@@ -19,6 +22,8 @@
         bool mismatch{false};
         float medianBefore{0.0f};
         float medianAfter{0.0f};
+        float p90Before{0.0f};
+        float p90After{0.0f};
         float maxMove{0.0f};
         std::vector<Vec3> positions;  // empty when the mesh was not fitted
     };
@@ -88,7 +93,8 @@
             return !((open[0] && b.x < 1.0e-4f) || (open[1] && b.y < 1.0e-4f) || (open[2] && b.z < 1.0e-4f));
         }
 
-        float MedianDistance(const std::vector<Vec3>& points, double& matched)
+        // Median and 90th percentile of the distance to the Body.
+        std::pair<float, float> Distance(const std::vector<Vec3>& points, double& matched)
         {
             std::vector<float> distances;
             const auto step = std::max<std::size_t>(1, points.size() / 1500);
@@ -101,9 +107,9 @@
             }
             matched = count ? static_cast<double>(distances.size()) / static_cast<double>(count) : 0.0;
             if (distances.empty())
-                return 0.0f;
-            std::nth_element(distances.begin(), distances.begin() + distances.size() / 2, distances.end());
-            return distances[distances.size() / 2];
+                return {};
+            std::sort(distances.begin(), distances.end());
+            return {distances[distances.size() / 2], distances[distances.size() * 9 / 10]};
         }
 
         std::vector<Vec3> Fit(const std::vector<Vec3>& positions, const std::vector<Triangle>& triangles)
@@ -186,15 +192,19 @@
         CollisionFit out;
         CollisionFitter fitter(surface, surfaceTriangles);
         double matched = 0.0;
-        out.medianBefore = out.medianAfter = fitter.MedianDistance(positions, matched);
-        out.mismatch = matched >= kFitMinMatched && out.medianBefore > kFitMismatch;
+        std::tie(out.medianBefore, out.p90Before) = fitter.Distance(positions, matched);
+        out.medianAfter = out.medianBefore;
+        out.p90After = out.p90Before;
+        out.mismatch = matched >= kFitMinMatched && (out.medianBefore > kFitMismatch || out.p90Before > kFitMismatchP90);
         if (!out.mismatch || !enabled || triangles.empty())
             return out;
         auto fitted = fitter.Fit(positions, triangles);
-        const float after = fitter.MedianDistance(fitted, matched);
-        if (!std::all_of(fitted.begin(), fitted.end(), [](const Vec3& v) { return IsFiniteVec3(v); }) || after >= out.medianBefore)
+        const auto [median, p90] = fitter.Distance(fitted, matched);
+        if (!std::all_of(fitted.begin(), fitted.end(), [](const Vec3& v) { return IsFiniteVec3(v); }) ||
+            median + p90 >= out.medianBefore + out.p90Before)
             return out;
-        out.medianAfter = after;
+        out.medianAfter = median;
+        out.p90After = p90;
         for (std::size_t i = 0; i < fitted.size(); ++i)
             out.maxMove = std::max(out.maxMove, std::sqrt(LengthSquared(Subtract(fitted[i], positions[i]))));
         out.positions = std::move(fitted);

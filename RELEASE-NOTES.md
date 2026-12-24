@@ -1,6 +1,12 @@
-# HairCollisionBodyFollow (HCBF) v0.4.1
+# HairCollisionBodyFollow (HCBF) v0.5.0
 
-**HCBF now finds the body collision mesh of the hair by itself**, so it is no longer limited to a few hair packs.
+## Changes in v0.5.0
+- Experimental BHUNP support (body shape named `BaseShape`). It was checked against the BHUNP meshes, but the author uses 3BA
+  and has not tested it in game. Please report how it works. `[Body] BHUNP=0` turns it off. 3BA is always used first.
+- Fixed (3BA too): with outfits whose body mesh has several skin partitions, such as many bikini armors, the body was read in
+  the wrong vertex order and the hair collision could be off by up to about 2 units.
+- Hair collision built for another body is now also fitted when only a part, such as the breasts, does not match.
+- The log names the torso shapes it found when no supported body is worn.
 
 ## Changes in v0.4.1
 - Fixed: after changing to another hair, morphing the body and changing back, the collision mesh was attached to slightly wrong
@@ -20,8 +26,8 @@
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
-## Upgrading from v0.4.0
-Replace `HairCollisionBodyFollow.dll`. The INI is unchanged.
+## Upgrading from v0.4.x
+Replace `HairCollisionBodyFollow.dll`. The new INI entry is optional; without it BHUNP support is on.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).
@@ -32,7 +38,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body, official FSMP 4.1.1 (tested).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested).
 
 ## Known limitations
 - Each body change rebuilds the player's SMP physics once, which can be a brief hitch depending on your setup.

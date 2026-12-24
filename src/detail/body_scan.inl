@@ -57,7 +57,7 @@
                 }
             }
 
-            // If the selected 3BA Geometry detached while another tracked 3BA
+            // If the selected Body Geometry detached while another tracked Body
             // candidate remains in the current player tree, recover that candidate.
             if (!g_snapshotBodySkin) {
                 auto best = g_shapes.end();
@@ -82,6 +82,13 @@
                     PublishBodySnapshot(best->second);  // no-op before initial confirmation
                     SKSE::log::info("[HCBF] selected current live Body candidate shape='{}' preferred={} provisional={}",
                                     best->second.shapeName, bestPreferred, !g_initialBodyBaselineConfirmed);
+                } else {
+                    // Tells a user (and a bug report) what the unsupported body or outfit calls its shapes.
+                    for (const auto& [geometry, state] : g_shapes) {
+                        if (state.skin && HasTorsoBones(*state.skin) && ShouldLogWarningOnce("no-body:" + state.shapeName))
+                            SKSE::log::info("[HCBF][BODY] no supported body shape worn; torso shape found: '{}' vertices={}",
+                                            state.shapeName, state.vertices.size());
+                    }
                 }
             }
         } else if (g_scanCount == 0) {
