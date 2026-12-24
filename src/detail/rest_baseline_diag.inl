@@ -155,16 +155,17 @@
     }
 
     // Worn pieces that are not body meshes (rings, lanterns, ...) are expected to miss:
-    // either they have no such file variant (_0/_1) or no 3BA shape. Not worth a log line.
+    // either they have no such file variant (_0/_1) or no body shape. Not worth a log line.
     bool IsExpectedRestMiss(const std::string& error) noexcept
     {
         return error == "shape not found" || error == "open failed";
     }
 
-    RestCandidate& GetRestCandidate(const std::string& path)
+    RestCandidate& GetRestCandidate(const std::string& path, const std::string& shapeName)
     {
-        static std::unordered_map<std::string, RestCandidate> s_cache;  // by path (incl. failures)
-        auto cached = s_cache.find(path);
+        static std::unordered_map<std::string, RestCandidate> s_cache;  // by path + shape name (incl. failures)
+        const std::string key = path + "|" + shapeName;
+        auto cached = s_cache.find(key);
         if (cached == s_cache.end()) {
             // Bound memory over a long session (each parsed body is ~0.25 MB). Callers use
             // the returned reference immediately, so dropping older entries is safe.
@@ -175,10 +176,10 @@
             candidate.path = path;
             std::vector<std::uint8_t> bytes;
             if (ReadGameResourceBytes(path, bytes, candidate.error)) {
-                candidate.loaded = ParseNifRestShape(bytes.data(), bytes.size(), "3BA",
+                candidate.loaded = ParseNifRestShape(bytes.data(), bytes.size(), shapeName,
                                                      candidate.shape, candidate.error);
             }
-            cached = s_cache.emplace(path, std::move(candidate)).first;
+            cached = s_cache.emplace(key, std::move(candidate)).first;
         }
         return cached->second;
     }
@@ -280,8 +281,8 @@
     bool TryBuildRestBaseline(const ShapeState& live, std::vector<Vec3>& out, std::string& why)
     {
         out.clear();
-        if (!IsPrimaryBodyShape(live.shapeName) || live.vertices.empty() || live.triangles.empty()) {
-            why = "not a primary Body shape or live data incomplete";
+        if (!IsBodyShape(live.shapeName) || live.vertices.empty() || live.triangles.empty()) {
+            why = "not a Body shape or live data incomplete";
             return false;
         }
         std::string info;
@@ -298,7 +299,7 @@
                 variants.push_back(std::move(path));
         std::string lastWhy;
         for (const auto& path : variants) {
-            const auto& candidate = GetRestCandidate(path);
+            const auto& candidate = GetRestCandidate(path, live.shapeName);
             if (!candidate.loaded) {
                 if (!IsExpectedRestMiss(candidate.error))
                     lastWhy += "'" + path + "' unusable: " + candidate.error + "; ";
@@ -321,7 +322,7 @@
                   " maxDisp=" + std::to_string(cmp.maxDisplacement);
             return true;
         }
-        why = lastWhy.empty() ? "no worn model contains a '3BA' shape" : lastWhy;
+        why = lastWhy.empty() ? "no worn model contains a '" + live.shapeName + "' shape" : lastWhy;
         return false;
     }
 
@@ -364,7 +365,7 @@
     {
         if (!g_runtimeOptions.diagnosticsEnabled)
             return;  // the baseline itself is logged by AssignBodyBaseline regardless
-        if (!IsPrimaryBodyShape(live.shapeName) || live.vertices.empty() || live.triangles.empty())
+        if (!IsBodyShape(live.shapeName) || live.vertices.empty() || live.triangles.empty())
             return;
 
         static std::unordered_map<std::string, int> s_attempts;
@@ -393,7 +394,7 @@
                     variants.push_back(std::move(path));
             }
             for (const auto& path : variants) {
-                const auto& candidate = GetRestCandidate(path);
+                const auto& candidate = GetRestCandidate(path, live.shapeName);
                 if (!candidate.loaded) {
                     if (!IsExpectedRestMiss(candidate.error))
                         SKSE::log::warn("[HCBF][REST] '{}' not usable: {}", path, candidate.error);

@@ -85,6 +85,10 @@
                              << "; ConfirmWithoutNotify (0/1, default 1): confirm the initial Body by itself once its rest\n"
                              << "; baseline is validated. 0 = legacy: wait for HCBFNative.NotifyBodyUpdated from a MOD.\n"
                              << "ConfirmWithoutNotify=1\n\n"
+                             << "; Experimental: also follow BHUNP, i.e. a body shape named \"BaseShape\". 3BA is used first when both are worn.\n"
+                             << "; 0: only 3BA.\n"
+                             << "[Body]\n"
+                             << "BHUNP=1\n\n"
                              << "; Body collision meshes of the player's hair are found automatically (bones, FSMP XML, distance to the body).\n"
                              << "; AutoDetect=0: only HP2, HP2B, BDO, KS Hairdos SMP and the names in Include.\n"
                              << "; Include / Exclude: shape names separated by commas, e.g. Exclude=collision body. See [HCBF][DETECT] in the log.\n"
@@ -116,6 +120,7 @@
             bool inBodyChangeSection = false;
             bool inFsmpSection = false;
             bool inHairSection = false;
+            bool inBodySection = false;
             std::string line;
             while (std::getline(input, line)) {
                 line = Trim(std::move(line));
@@ -130,9 +135,10 @@
                     inBodyChangeSection = section == "bodychange";
                     inFsmpSection = section == "fsmp";
                     inHairSection = section == "hair";
+                    inBodySection = section == "body";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection && !inBodySection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -149,6 +155,8 @@
                     continue;  // options of versions that used the FSMP fork
                 else if (inBodyChangeSection && key == "confirmwithoutnotify")
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
+                else if (inBodySection && key == "bhunp")
+                    g_runtimeOptions.supportBhunp = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "autodetect")
                     g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "fittobody")
@@ -175,14 +183,14 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : "FSMP");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : inBodySection ? "Body" : "FSMP");
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
                             g_runtimeOptions.rebuildMappingOnWiderRestBody,
-                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify,
+                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp,
                             g_configPath.string());
         } catch (const std::exception& e) {
             SKSE::log::warn("[HCBF] failed to load runtime options; diagnostics remain disabled: {}", e.what());

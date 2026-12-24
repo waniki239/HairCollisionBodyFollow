@@ -30,6 +30,22 @@
         LPCRITICAL_SECTION cs_;
     };
 
+    // True for a mesh that covers the torso. "BaseShape" is a common name, so gloves, boots and props are told apart by bones.
+    bool HasTorsoBones(RE::NiSkinInstance& skin)
+    {
+        if (!skin.skinData || !skin.bones)
+            return false;
+        bool spine = false, lower = false;
+        const auto count = skin.skinData->GetBoneCount();
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const char* text = skin.bones[i] ? skin.bones[i]->name.c_str() : nullptr;
+            const std::string_view name = text ? text : "";
+            spine |= name.starts_with("NPC Spine2");
+            lower |= name.starts_with("NPC Pelvis") || name.find("Breast") != std::string_view::npos;
+        }
+        return spine && lower;
+    }
+
     void InspectGeometry(RE::BSGeometry* geometry,
                          std::unordered_set<RE::BSGeometry*>& seen,
                          bool sampleBody,
@@ -66,6 +82,8 @@
             LogTransformChain(geometry, shapeName);
         }
         const bool isNewShape = it == g_shapes.end();
+        if (isNewShape && shapeName == kBhunpBodyShape && IsBodyShape(shapeName) && !HasTorsoBones(*skin))
+            return;
         if (!isNewShape) {
             it->second.geometry = geometry;
             if (it->first == g_snapshotBodyGeometry)

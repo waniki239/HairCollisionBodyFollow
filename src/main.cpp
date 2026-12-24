@@ -327,6 +327,8 @@ namespace {
         bool confirmWithoutNotify{true};
         // [FSMP] RebuildDelayMs: how long the Body must stay unchanged before one physics rebuild is requested.
         std::uint32_t rebuildDelayMs{400};
+        // [Body] BHUNP: experimental, also follow a body shape named "BaseShape".
+        bool supportBhunp{true};
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
@@ -346,19 +348,21 @@ namespace {
     bool g_bodyInitialDumped{false};
     bool g_targetHairInitialDumped{false};
 
+    constexpr std::string_view kBhunpBodyShape = "BaseShape";
+
     bool IsPrimaryBodyShape(const std::string& name);
 
     bool IsBodyShape(const std::string& name)
     {
-        // This build deliberately tracks only the 3BA geometry. RaceMenu overlay
-        // aliases such as "Body [Ovl0]" and "Body [SOvl0]" are not deformation
-        // sources, even when they are encountered earlier in the player tree.
-        return name == "3BA";
+        // Exact names only: RaceMenu overlay aliases such as "Body [Ovl0]" and "Body [SOvl0]" are
+        // not deformation sources, even when they are encountered earlier in the player tree.
+        // "BaseShape" (BHUNP, experimental) also has to pass HasTorsoBones, see InspectGeometry.
+        return name == "3BA" || (g_runtimeOptions.supportBhunp && name == kBhunpBodyShape);
     }
 
     bool IsPrimaryBodyShape(const std::string& name)
     {
-        // The only supported source is also the only preferred source.
+        // 3BA wins over the generic BHUNP name when both are worn.
         return name == "3BA";
     }
 
