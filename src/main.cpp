@@ -981,8 +981,9 @@ namespace {
         // Usually every partition uses one shape-wide vertex buffer (or its own full copy of it), in the order triList
         // refers to; vertexMap only lists the vertices a partition uses. FSMP reads the first buffer the same way.
         if (const auto* source = ShapeWidePartition(*partition)) {
-            const auto stride = source->vertexDesc.GetSize();
-            const auto offset = source->vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_POSITION);
+            auto desc = source->vertexDesc;  // GetSize is not const
+            const auto stride = desc.GetSize();
+            const auto offset = desc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_POSITION);
             if (stride >= offset + sizeof(float) * 3) {
                 out.resize(partition->vertexCount);
                 for (std::size_t i = 0; i < out.size(); ++i)
