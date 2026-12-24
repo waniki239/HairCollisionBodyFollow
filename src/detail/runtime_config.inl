@@ -97,6 +97,9 @@
                              << "[Hair]\n"
                              << "AutoDetect=1\n"
                              << "FitToBody=1\n"
+                             << "; Wigs=1: also examine wigs, i.e. equipment worn in the head, hair, long hair, circlet or ears slot. 0: only the hair\n"
+                             << "; chosen in RaceMenu.\n"
+                             << "Wigs=1\n"
                              << "Include=\n"
                              << "Exclude=\n"
                              << "\n"
@@ -161,6 +164,8 @@
                     g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "fittobody")
                     g_runtimeOptions.fitHairToBody = ParseBoolean(line.substr(equals + 1), true);
+                else if (inHairSection && key == "wigs")
+                    g_runtimeOptions.followWigs = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "include")
                     g_runtimeOptions.includedHairShapes = ParseNameList(line.substr(equals + 1));
                 else if (inHairSection && key == "exclude")
@@ -187,10 +192,10 @@
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} wigs={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
                             g_runtimeOptions.rebuildMappingOnWiderRestBody,
-                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp,
+                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp, g_runtimeOptions.followWigs,
                             g_configPath.string());
         } catch (const std::exception& e) {
             SKSE::log::warn("[HCBF] failed to load runtime options; diagnostics remain disabled: {}", e.what());

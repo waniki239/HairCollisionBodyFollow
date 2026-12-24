@@ -6,7 +6,7 @@
 // FSMP reads a collision mesh from the game's own geometry whenever it builds an actor's physics. HCBF uses only that:
 //   1. compute the deformed collision positions from the Body mapping,
 //   2. write them into the hair collision mesh of the player's own head (hair chosen in RaceMenu is a face-gen
-//      head part). BSDynamicTriShape owns its positions; for a plain BSTriShape the vertex data can be
+//      head part) or of a worn wig. BSDynamicTriShape owns its positions; for a plain BSTriShape the vertex data can be
 //      shared with NPCs using the same hair, so a private copy is made first, and
 //   3. ask FSMP to rebuild the player's physics through its public Papyrus function
 //      DynamicHDT.ResetPhysics(player, false), which keeps the current bone poses.
@@ -30,6 +30,9 @@
         bool verifyPending{false};  // set after a write, until one later check has seen the data unchanged
         std::uint32_t reverts{0};
         bool disabled{false};
+        // The mesh already differed from its file (RaceMenu morphs a wig itself). FSMP may have read it before that, so
+        // the first result is written and rebuilt even when it changes nothing.
+        bool forceRebuild{false};
     };
 
     struct RebuildJob {
@@ -189,7 +192,11 @@
         g_rebuildPendingSinceNs = 0;
     }
 
-    bool IsExcludedHairShape(std::string_view name);  // hair_detect.inl
+    // hair_detect.inl
+    bool IsExcludedHairShape(std::string_view name);
+    enum class WigRest { kNotAWig, kFound, kMissing };
+    WigRest ReadWigRestPositions(RE::BSGeometry* geometry, std::size_t vertexCount, const std::vector<Triangle>& triangles,
+                                 std::vector<Vec3>& out, std::string& source);
 
     void CollectRebuildGeometries(RE::NiAVObject* root, std::vector<RE::BSGeometry*>& out)
     {
@@ -269,7 +276,25 @@
             capture->trackingEpoch = g_bodyTrackingEpoch.load(std::memory_order_acquire);
             capture->ownerFormId = ownerFormId;
             capture->bodyName = name;
-            capture->positions = positions;
+            // A wig is equipment: RaceMenu may already have morphed it like the Body, and following the Body from there
+            // would apply the change twice. Its file has the unmorphed positions.
+            std::vector<Vec3> rest;
+            std::string restSource;
+            const auto wig = target.dynamicData ? WigRest::kNotAWig :
+                ReadWigRestPositions(geometry, positions.size(), triangles, rest, restSource);
+            if (wig == WigRest::kFound) {
+                float maxSquared = 0.0f;
+                for (std::size_t i = 0; i < rest.size(); ++i)
+                    maxSquared = std::max(maxSquared, LengthSquared(Subtract(positions[i], rest[i])));
+                target.forceRebuild = maxSquared >= kRebuildMinDelta * kRebuildMinDelta;
+                SKSE::log::info("[HCBF][WIG] name='{}' unmorphed positions from '{}' (worn mesh differs by {:.4f})",
+                                name, restSource, std::sqrt(maxSquared));
+                capture->positions = std::move(rest);
+            } else {
+                if (wig == WigRest::kMissing)
+                    SKSE::log::warn("[HCBF][WIG] name='{}': its file has no matching mesh; using the worn mesh as it is", name);
+                capture->positions = positions;
+            }
             capture->triangles = std::move(triangles);
             target.written = std::move(positions);
             target.capture = std::move(capture);
@@ -398,7 +423,7 @@
             for (std::size_t i = 0; i < result.positions.size(); ++i)
                 maxSquared = std::max(maxSquared, LengthSquared(Subtract(result.positions[i], it->written[i])));
             const float maxDelta = std::sqrt(maxSquared);
-            if (maxDelta < kRebuildMinDelta) {
+            if (maxDelta < kRebuildMinDelta && !it->forceRebuild) {
                 SKSE::log::info("[HCBF][REBUILD] name='{}' target={} bodyRevision={} maxDelta={:.4f}: no rebuild needed",
                                 result.mapping->bodyName, it->id, revision, maxDelta);
                 continue;
@@ -411,6 +436,7 @@
                 continue;
             }
             it->written = std::move(result.positions);
+            it->forceRebuild = false;
             it->verifyPending = true;
             it->reverts = 0;
             changed = true;

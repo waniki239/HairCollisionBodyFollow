@@ -14,6 +14,7 @@
 #include <RE/B/BSFaceGenModelExtraData.h>
 #include <RE/B/BSFaceGenNiNode.h>
 #include <RE/B/BSGeometry.h>
+#include <RE/B/BSShaderProperty.h>
 #include <RE/B/BSTriShape.h>
 #include <RE/N/NiNode.h>
 #include <RE/N/NiSkinData.h>
@@ -333,6 +334,7 @@ namespace {
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
+        bool followWigs{true};  // also look at worn equipment in the hair slots
         std::vector<std::string> includedHairShapes;
         std::vector<std::string> excludedHairShapes;
     };

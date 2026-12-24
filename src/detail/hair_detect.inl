@@ -3,10 +3,14 @@
 // Implementation partition: finds the body collision mesh of the player's hair without knowing its name.
 // Included by main.cpp inside its private namespace, after collision_rebuild.inl.
 //
-// Only shapes on the player's face node are examined (RaceMenu hair; wigs are equipment and hang elsewhere):
+// Two places are examined: the player's face node (RaceMenu hair) and equipment worn in the hair slots (wigs). A wig's
+// collision mesh can be an armor addon of its own (KS Hairdos SMP: slot 41). The Body's own armor addon is never examined,
+// because its SMP shapes have similar names ("VirtualBody") and are none of our business.
 //   1. bones:    at least 80 % of its bones are body bones. Hair hangs on the head and its own physics bones.
 //   2. XML:      the hair's FSMP XML lists it as a per-triangle-shape (a surface others collide with).
 //   3. distance: at least 90 % of its vertices lie within 6 units (3 with FitToBody=0) of the unmorphed Body.
+// Wigs must also pass two more tests, so that hoods and helmets are left alone: an XML must exist, and the shape must be
+// invisible (no shader, or alpha 0).
 // Every shape is judged once per session and hair XML (and again if the Body mesh changes after a failed distance
 // test). The XML is part of the key because different hairs may use the same shape name and vertex count.
 
@@ -71,6 +75,25 @@
         return skin && skin->skinData && skin->bones && skin->skinPartition ? skin : nullptr;
     }
 
+    // The hair chosen in RaceMenu, or one worn piece of equipment.
+    struct HairSource {
+        bool wig{false};
+        RE::NiPointer<RE::NiAVObject> root;  // wig only
+        std::vector<std::string> models;     // wig only: NIF paths, both weight variants
+        std::vector<std::string> xmlPaths;
+        std::string xmlKey;
+        std::vector<RE::BSGeometry*> shapes;
+    };
+
+    std::string NormalizeXmlPath(std::string_view value)
+    {
+        std::string path = LowerCase(std::string(value));
+        std::replace(path.begin(), path.end(), '/', '\\');
+        if (path.starts_with("data\\"))
+            path.erase(0, 5);
+        return path;
+    }
+
     std::vector<RE::BSGeometry*> PlayerFaceShapes(RE::PlayerCharacter* player)
     {
         std::vector<RE::BSGeometry*> out;
@@ -96,11 +119,7 @@
             auto* extra = fmd->m_model->modelMeshData->faceNode->GetExtraData<RE::NiStringExtraData>("HDT Skinned Mesh Physics Object");
             if (!extra || !extra->value || !*extra->value)
                 continue;
-            std::string path = LowerCase(extra->value);
-            std::replace(path.begin(), path.end(), '/', '\\');
-            if (path.starts_with("data\\"))
-                path.erase(0, 5);
-            paths.push_back(std::move(path));
+            paths.push_back(NormalizeXmlPath(extra->value));
         }
         std::sort(paths.begin(), paths.end());
         paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
@@ -115,24 +134,158 @@
         return key;
     }
 
-    // Shapes on the face node to deform: named in the INI, KS Hairdos SMP, or found by the tests below.
-    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out)
+    const NifWornInfo& WornModelInfo(const std::string& path)
     {
-        const auto shapes = PlayerFaceShapes(player);
-        const auto xmlKey = HairXmlKey(HairXmlPaths(shapes));
-        for (auto* geometry : shapes) {
-            const std::string name = geometry->name.c_str();
-            if (name.empty() || IsExcludedHairShape(name) || std::find(out.begin(), out.end(), geometry) != out.end())
+        static std::unordered_map<std::string, NifWornInfo> s_cache;  // by path, empty when unreadable
+        auto it = s_cache.find(path);
+        if (it == s_cache.end()) {
+            NifWornInfo info;
+            std::vector<std::uint8_t> bytes;
+            std::string error;
+            // A missing "_0" / "_1" variant is normal.
+            if (ReadGameResourceBytes(path, bytes, error) && !ReadNifWornInfo(bytes.data(), bytes.size(), info, error))
+                SKSE::log::warn("[HCBF][WIG] unable to read '{}': {}", path, error);
+            it = s_cache.emplace(path, std::move(info)).first;
+        }
+        return it->second;
+    }
+
+    void CollectSkinnedShapes(RE::NiAVObject* object, std::vector<RE::BSGeometry*>& out, int depth = 0)
+    {
+        if (!object || depth > 64)
+            return;
+        if (auto* geometry = object->AsGeometry()) {
+            if (geometry->GetGeometryRuntimeData().skinInstance)
+                out.push_back(geometry);
+        } else if (auto* node = object->AsNode()) {
+            const auto& children = node->GetChildren();
+            for (std::size_t i = 0; i < children.size(); ++i)
+                CollectSkinnedShapes(children[i].get(), out, depth + 1);
+        }
+    }
+
+    std::vector<HairSource> PlayerWigs(RE::PlayerCharacter* player)
+    {
+        std::vector<HairSource> out;
+        auto* biped = g_runtimeOptions.followWigs ? player->GetActorRuntimeData().biped.get() : nullptr;
+        if (!biped)
+            return out;
+        const auto* base = player->GetActorBase();
+        const auto sex = base && base->GetSex() == RE::SEX::kMale ? RE::SEX::kMale : RE::SEX::kFemale;
+        const auto& body = biped->objects[RE::BIPED_OBJECTS::kBody];
+        for (const auto index : {RE::BIPED_OBJECTS::kHair, RE::BIPED_OBJECTS::kLongHair, RE::BIPED_OBJECTS::kHead,
+                                 RE::BIPED_OBJECTS::kCirclet, RE::BIPED_OBJECTS::kEars}) {
+            const auto& object = biped->objects[index];
+            if (!object.item || !object.item->Is(RE::FormType::Armor) || !object.addon || !object.partClone ||
+                object.addon == body.addon || object.partClone == body.partClone ||
+                std::any_of(out.begin(), out.end(), [&](const HairSource& other) { return other.root == object.partClone; }))
                 continue;
-            bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || name.starts_with("VirtualHairCollision");
-            if (!use && g_runtimeOptions.autoDetectHair) {
-                if (const auto* skin = SkinWithPartition(geometry)) {
-                    const auto it = g_hairDetections.find(HairDetectionKey(xmlKey, name, skin->skinPartition->vertexCount));
-                    use = it != g_hairDetections.end() && it->second.verdict == HairVerdict::kAccepted;
+            HairSource source;
+            source.wig = true;
+            source.root = object.partClone;
+            for (const char* model : {object.part ? object.part->GetModel() : nullptr,
+                                      object.addon->bipedModels[static_cast<std::size_t>(sex)].GetModel()}) {
+                if (!model || !*model)
+                    continue;
+                for (auto& path : BuildWeightVariantPaths(NormalizeMeshPath(model))) {
+                    if (std::find(source.models.begin(), source.models.end(), path) == source.models.end())
+                        source.models.push_back(std::move(path));
                 }
             }
-            if (use)
-                out.push_back(geometry);
+            for (const auto& path : source.models) {
+                for (const auto& xml : WornModelInfo(path).xmlPaths)
+                    source.xmlPaths.push_back(NormalizeXmlPath(xml));
+            }
+            std::sort(source.xmlPaths.begin(), source.xmlPaths.end());
+            source.xmlPaths.erase(std::unique(source.xmlPaths.begin(), source.xmlPaths.end()), source.xmlPaths.end());
+            source.xmlKey = "wig|" + HairXmlKey(source.xmlPaths);
+            CollectSkinnedShapes(source.root.get(), source.shapes);
+            out.push_back(std::move(source));
+        }
+        return out;
+    }
+
+    std::vector<HairSource> PlayerHairSources(RE::PlayerCharacter* player)
+    {
+        auto sources = PlayerWigs(player);
+        HairSource face;
+        face.shapes = PlayerFaceShapes(player);
+        face.xmlPaths = HairXmlPaths(face.shapes);
+        face.xmlKey = HairXmlKey(face.xmlPaths);
+        sources.insert(sources.begin(), std::move(face));
+        return sources;
+    }
+
+    // The game renames the attached object, which is the shape itself when a worn model has only one. Files and XML know
+    // the original name.
+    std::string OriginalShapeName(const HairSource& source, RE::BSGeometry* geometry)
+    {
+        std::string name = geometry->name.c_str();
+        for (const auto& path : source.models) {
+            const auto& shapes = WornModelInfo(path).shapes;
+            if (std::find(shapes.begin(), shapes.end(), name) != shapes.end())
+                return name;
+            if (shapes.size() == 1 && source.shapes.size() == 1)
+                return shapes.front();
+        }
+        return name;
+    }
+
+    bool ReadWigRest(const HairSource& source, RE::BSGeometry* geometry, std::size_t vertexCount,
+                     const std::vector<Triangle>& triangles, std::vector<Vec3>& out, std::string& path)
+    {
+        const auto name = OriginalShapeName(source, geometry);
+        for (const auto& model : source.models) {
+            const auto& candidate = GetRestCandidate(model, name);
+            if (!candidate.loaded || candidate.shape.positions.size() != vertexCount ||
+                (candidate.shape.trianglesComplete && candidate.shape.triangleHash != HashTriangleList(triangles)) ||
+                !std::all_of(candidate.shape.positions.begin(), candidate.shape.positions.end(), IsFiniteVec3))
+                continue;
+            out = candidate.shape.positions;
+            path = model;
+            return true;
+        }
+        return false;
+    }
+
+    WigRest ReadWigRestPositions(RE::BSGeometry* geometry, std::size_t vertexCount, const std::vector<Triangle>& triangles,
+                                 std::vector<Vec3>& out, std::string& path)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player)
+            return WigRest::kNotAWig;
+        for (const auto& source : PlayerWigs(player)) {
+            if (std::find(source.shapes.begin(), source.shapes.end(), geometry) != source.shapes.end())
+                return ReadWigRest(source, geometry, vertexCount, triangles, out, path) ? WigRest::kFound : WigRest::kMissing;
+        }
+        return WigRest::kNotAWig;
+    }
+
+    bool IsVisibleShape(RE::BSGeometry* geometry)
+    {
+        auto* property = geometry->GetGeometryRuntimeData().properties[RE::BSGeometry::States::kEffect].get();
+        const auto* shader = property ? netimmerse_cast<RE::BSShaderProperty*>(property) : nullptr;
+        return shader && shader->alpha > 0.0f;
+    }
+
+    // Shapes to deform: named in the INI, KS Hairdos SMP, or found by the tests below.
+    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out)
+    {
+        for (const auto& source : PlayerHairSources(player)) {
+            for (auto* geometry : source.shapes) {
+                const std::string name = OriginalShapeName(source, geometry);
+                if (name.empty() || IsExcludedHairShape(name) || std::find(out.begin(), out.end(), geometry) != out.end())
+                    continue;
+                bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || name.starts_with("VirtualHairCollision");
+                if (!use && g_runtimeOptions.autoDetectHair) {
+                    if (const auto* skin = SkinWithPartition(geometry)) {
+                        const auto it = g_hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
+                        use = it != g_hairDetections.end() && it->second.verdict == HairVerdict::kAccepted;
+                    }
+                }
+                if (use)
+                    out.push_back(geometry);
+            }
         }
     }
 
@@ -223,63 +376,78 @@
             return;
         const auto bodyVertices = bodyGuard->baseline.size();
 
-        const auto shapes = PlayerFaceShapes(player);
-        const auto xmlPaths = HairXmlPaths(shapes);
-        const auto xmlKey = HairXmlKey(xmlPaths);
         std::vector<HairCandidate> candidates;
-        std::vector<std::string> xmlNames;
-        bool xmlRead = false, xmlFound = false;
-        for (auto* geometry : shapes) {
-            const std::string name = geometry->name.c_str();
-            auto* skin = SkinWithPartition(geometry);
-            if (name.empty() || !skin || IsListedHairCollisionShape(name) || name.starts_with("VirtualHairCollision") ||
-                IsExcludedHairShape(name) || ContainsName(g_runtimeOptions.includedHairShapes, name))
-                continue;
-            const auto key = HairDetectionKey(xmlKey, name, skin->skinPartition->vertexCount);
-            if (const auto it = g_hairDetections.find(key); it != g_hairDetections.end() &&
-                !(it->second.verdict == HairVerdict::kTooFar && it->second.bodyVertices != bodyVertices))
-                continue;
+        for (const auto& source : PlayerHairSources(player)) {
+            std::vector<std::string> xmlNames;
+            bool xmlRead = false, xmlFound = false;
+            for (auto* geometry : source.shapes) {
+                const std::string name = OriginalShapeName(source, geometry);
+                auto* skin = SkinWithPartition(geometry);
+                if (name.empty() || !skin || IsListedHairCollisionShape(name) || name.starts_with("VirtualHairCollision") ||
+                    IsExcludedHairShape(name) || ContainsName(g_runtimeOptions.includedHairShapes, name))
+                    continue;
+                const auto key = HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount);
+                if (const auto it = g_hairDetections.find(key); it != g_hairDetections.end() &&
+                    !(it->second.verdict == HairVerdict::kTooFar && it->second.bodyVertices != bodyVertices))
+                    continue;
 
-            auto& detection = g_hairDetections[key];
-            detection = {HairVerdict::kRejected, bodyVertices};
-            const auto boneCount = skin->skinData->GetBoneCount();
-            std::uint32_t bodyBones = 0;
-            for (std::uint32_t i = 0; i < boneCount; ++i)
-                bodyBones += skin->bones[i] && IsBodyBone(skin->bones[i]->name.c_str());
-            if (bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount)
-                continue;
+                auto& detection = g_hairDetections[key];
+                detection = {HairVerdict::kRejected, bodyVertices};
+                const auto boneCount = skin->skinData->GetBoneCount();
+                std::uint32_t bodyBones = 0;
+                for (std::uint32_t i = 0; i < boneCount; ++i)
+                    bodyBones += skin->bones[i] && IsBodyBone(skin->bones[i]->name.c_str());
+                if (bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount)
+                    continue;
 
-            if (!xmlRead) {
-                xmlFound = ReadHairXmlShapes(xmlPaths, xmlNames);
-                xmlRead = true;
-            }
-            if (xmlFound && !ContainsName(xmlNames, name)) {
-                SKSE::log::info("[HCBF][DETECT] shape='{}' bodyBones={}/{} is no per-triangle-shape in the hair XML, ignored",
-                                name, bodyBones, boneCount);
-                continue;
-            }
-
-            HairCandidate candidate{key, name, std::to_string(bodyBones) + "/" + std::to_string(boneCount),
-                                    xmlFound ? "yes" : "not found", {}};
-            std::vector<Vec3> positions;
-            // A mesh HCBF has already deformed is judged by its authored positions.
-            const auto target = std::find_if(g_rebuildTargets.begin(), g_rebuildTargets.end(), [&](const RebuildTarget& t) {
-                return t.geometry.get() == geometry && t.skin.get() == skin && t.capture;
-            });
-            if (target != g_rebuildTargets.end()) {
-                positions = target->capture->positions;
-            } else {
-                RebuildMeshLock lock(geometry, *skin);
-                if (!ReadRebuildPositions(geometry, skin->skinPartition.get(), positions)) {
-                    SKSE::log::warn("[HCBF][DETECT] shape='{}' has an unexpected vertex layout, ignored", name);
+                if (!xmlRead) {
+                    xmlFound = ReadHairXmlShapes(source.xmlPaths, xmlNames);
+                    xmlRead = true;
+                }
+                if (source.wig && !xmlFound)
+                    continue;  // a helmet or hood without physics
+                if (xmlFound && !ContainsName(xmlNames, name)) {
+                    SKSE::log::info("[HCBF][DETECT] shape='{}' bodyBones={}/{} is no per-triangle-shape in the hair XML, ignored",
+                                    name, bodyBones, boneCount);
                     continue;
                 }
+
+                if (source.wig && IsVisibleShape(geometry)) {
+                    SKSE::log::info("[HCBF][DETECT] shape='{}' is a visible part of worn equipment, ignored", name);
+                    continue;
+                }
+
+                HairCandidate candidate{key, name, std::to_string(bodyBones) + "/" + std::to_string(boneCount),
+                                        xmlFound ? "yes" : "not found", {}};
+                std::vector<Vec3> positions;
+                // A mesh HCBF has already deformed is judged by its authored positions.
+                const auto target = std::find_if(g_rebuildTargets.begin(), g_rebuildTargets.end(), [&](const RebuildTarget& t) {
+                    return t.geometry.get() == geometry && t.skin.get() == skin && t.capture;
+                });
+                if (target != g_rebuildTargets.end()) {
+                    positions = target->capture->positions;
+                } else {
+                    std::vector<Triangle> triangles;
+                    {
+                        RebuildMeshLock lock(geometry, *skin);
+                        if (!ReadRebuildPositions(geometry, skin->skinPartition.get(), positions)) {
+                            SKSE::log::warn("[HCBF][DETECT] shape='{}' has an unexpected vertex layout, ignored", name);
+                            continue;
+                        }
+                        if (source.wig)
+                            triangles = ReadRebuildTriangles(*skin->skinPartition);
+                    }
+                    std::vector<Vec3> rest;
+                    std::string restPath;
+                    if (source.wig && ReadWigRest(source, geometry, positions.size(), triangles, rest, restPath))
+                        positions = std::move(rest);
+                }
+                const auto step = std::max<std::size_t>(1, positions.size() / kDetectSamples);
+                for (std::size_t i = 0; i < positions.size(); i += step)
+                    candidate.points.push_back(positions[i]);
+                detection.verdict = HairVerdict::kPending;
+                candidates.push_back(std::move(candidate));
             }
-            const auto step = std::max<std::size_t>(1, positions.size() / kDetectSamples);
-            for (std::size_t i = 0; i < positions.size(); i += step)
-                candidate.points.push_back(positions[i]);
-            detection.verdict = HairVerdict::kPending;
-            candidates.push_back(std::move(candidate));
         }
         if (candidates.empty())
             return;
