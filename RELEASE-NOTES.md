@@ -1,4 +1,8 @@
-# HairCollisionBodyFollow (HCBF) v0.5.0
+# HairCollisionBodyFollow (HCBF) v0.6.0
+
+## Changes in v0.6.0
+- SMP wigs worn by the player are followed too: equipment in the head, hair, long hair, circlet or ears slot. Checked in game
+  with KS Hairdos SMP wigs. `[Hair] Wigs=0` turns it off. Followers and other NPCs are still not handled.
 
 ## Changes in v0.5.0
 - Experimental BHUNP support (body shape named `BaseShape`). It was checked against the BHUNP meshes, but the author uses 3BA
@@ -26,8 +30,8 @@
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
-## Upgrading from v0.4.x
-Replace `HairCollisionBodyFollow.dll`. The new INI entry is optional; without it BHUNP support is on.
+## Upgrading from v0.4.x or v0.5.0
+Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig and BHUNP support are on.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).

@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.5.0
+HairCollisionBodyFollow (HCBF) v0.6.0
 ======================================
 
 [English]
@@ -6,7 +6,8 @@ HairCollisionBodyFollow (HCBF) v0.5.0
 WHAT IT DOES
 HCBF makes the hair collision proxy meshes of FSMP (HDT-SMP) follow the player's 3BA body shape, so hair
 does not clip through a morphed body (RaceMenu / OBody / weight changes / armor body meshes).
-Works with SMP hair chosen in RaceMenu that has its own body collision mesh; the mesh is found automatically.
+Works with SMP hair chosen in RaceMenu and with SMP wigs (equipment) that have their own body collision mesh;
+the mesh is found automatically. Wigs were checked with KS Hairdos SMP.
 Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the Xing / Dint999 / Fuse00 hair pack and
 Koralina's hair. Only the player is handled.
 
@@ -35,6 +36,7 @@ SETTINGS (HairCollisionBodyFollow.ini)
 [Mapping] RebuildOnWiderRestBody=1   default is recommended
 [BodyChange] ConfirmWithoutNotify=1   no MOD cooperation required
 [Hair] AutoDetect=1, Include=, Exclude=   the collision mesh is found automatically; names can be added or excluded
+[Hair] Wigs=1   0 = only the hair chosen in RaceMenu
 [Hair] FitToBody=1   0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
 [FSMP] RebuildDelayMs=400   how long (ms) the body must stay unchanged before the physics is rebuilt
 
@@ -68,7 +70,8 @@ FSMP (hdtSMP64) by DaymareOn et al. is required but not included. CommonLibSSE-N
 機能
 FSMP（HDT-SMP）の髪のコリジョン用メッシュを、プレイヤーの 3BA ボディ形状に追従させ、
 RaceMenu / OBody / 体重変化 / 防具のボディメッシュ変更後も髪が体を貫通しないようにします。
-RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つものに対応します。コリジョンは自動で見つけます。
+RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体用のコリジョンを持つものに対応します。
+コリジョンは自動で見つけます。ウィッグは KS Hairdos SMP で確認しました。
 確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。対象はプレイヤーのみです。
 
 必要なもの
@@ -96,6 +99,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 [Mapping] RebuildOnWiderRestBody=1   既定値を推奨
 [BodyChange] ConfirmWithoutNotify=1   MOD の連携は不要
 [Hair] AutoDetect=1、Include=、Exclude=   コリジョンは自動で見つけます。形状名の追加と除外もできます
+[Hair] Wigs=1   0 = RaceMenu で選んだ髪だけを対象にする
 [Hair] FitToBody=1   0 = 厚い衣装用などにわざと大きく作ったコリジョンを、そのまま使う
 [FSMP] RebuildDelayMs=400   体型の変化が落ち着いてから物理を作り直すまでの時間（ミリ秒）
 

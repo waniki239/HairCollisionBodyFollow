@@ -24,6 +24,15 @@ unmorphed body (at least 90 % of the vertices within 6 units, or 3 with `FitToBo
 
 HP2, HP2B, BDO and KS Hairdos SMP names are accepted without the tests.
 
+## Wigs
+
+A wig is equipment, so HCBF also looks at what is worn in the head, hair, long hair, circlet and ears slots, except the armor
+addon that is worn on the body. A wig's collision can be a separate armor addon: KS Hairdos SMP uses the shape `VirtualBody`
+in slot 41. The same three tests apply; in addition the XML must exist and the shape must be invisible (no shader, or alpha 0),
+so that hoods and helmets are left alone.
+RaceMenu can morph a wig's collision mesh itself when the wig has a `.tri`, but FSMP does not read the mesh again. HCBF takes the
+unmorphed positions from the wig's NIF, so the morph is not applied twice, and requests the rebuild.
+
 ## Fitting a mesh built for another body shape
 
 HCBF moves the collision mesh by the same amount as the body, so a mesh built with another preset would keep its error

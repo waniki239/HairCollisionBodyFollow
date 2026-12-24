@@ -142,9 +142,9 @@
             NifWornInfo info;
             std::vector<std::uint8_t> bytes;
             std::string error;
-            // A missing "_0" / "_1" variant is normal.
+            // A missing "_0" / "_1" variant is normal, and so is a circlet or helmet in another NIF format.
             if (ReadGameResourceBytes(path, bytes, error) && !ReadNifWornInfo(bytes.data(), bytes.size(), info, error))
-                SKSE::log::warn("[HCBF][WIG] unable to read '{}': {}", path, error);
+                SKSE::log::info("[HCBF][WIG] '{}' is not examined: {}", path, error);
             it = s_cache.emplace(path, std::move(info)).first;
         }
         return it->second;

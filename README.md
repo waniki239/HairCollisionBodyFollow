@@ -7,9 +7,9 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 **Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204649) or
 [GitHub Releases](https://github.com/waniki239/HairCollisionBodyFollow/releases)
 
-- Handles the SMP hair chosen in RaceMenu, player only. The hair's body collision mesh is found automatically.
+- Handles the SMP hair chosen in RaceMenu and SMP wigs (equipment), player only. The hair's body collision mesh is found automatically.
   Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
-  hair pack and Koralina's hair.
+  hair pack and Koralina's hair. Wigs were checked with KS Hairdos SMP.
 - Works only when the body changes. There is no per-frame vertex processing.
 
 ## Requirements
@@ -49,6 +49,7 @@ ConfirmWithoutNotify=1
 [Hair]
 AutoDetect=1               ; 0 = only the known hair packs and the names in Include
 FitToBody=1                ; 0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
+Wigs=1                     ; 0 = only the hair chosen in RaceMenu
 Include=                   ; extra collision shape names, separated by commas
 Exclude=                   ; shape names HCBF must not touch
 [FSMP]
@@ -63,6 +64,8 @@ Log: `HairCollisionBodyFollow.log`. Lines with `[HCBF][DETECT]` show which shape
 - The hair collision follows about one second after the body change.
 - FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
   not rebuilt. This has not been seen in testing, and the FSMP 4.2.0 development source no longer has this limit.
+- Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
+  add its name to `Include` to use it anyway.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
