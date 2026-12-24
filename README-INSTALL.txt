@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.4.1
+HairCollisionBodyFollow (HCBF) v0.5.0
 ======================================
 
 [English]
@@ -14,7 +14,7 @@ REQUIREMENTS
 - Skyrim SE / AE with SKSE and Address Library (developed and tested on 1.6.1170; other SE / AE versions should work but
   are untested; VR is not supported).
 - 3BA body (the body shape must be named "3BA").
-  Experimental in this build: BHUNP (body shape named "BaseShape"). Turn it off with BHUNP=0 under [Body] in the INI.
+  Experimental, not tested in game by the author: BHUNP (body shape named "BaseShape"). Turn it off with BHUNP=0 under [Body] in the INI.
 - Official FSMP 4.1.1 with its Scripts folder (tested). No modified FSMP is needed.
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for
   OBody). A mesh built for another shape is fitted automatically.
@@ -75,7 +75,7 @@ RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つもの
 - SKSE と Address Library を導入済みの Skyrim SE / AE（1.6.1170 で開発・確認。他の SE / AE は動く見込みですが未確認。
   VR は非対応）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
-  この版では BHUNP（形状名「BaseShape」）にも試験的に対応。INI の [Body] で BHUNP=0 にすると無効になります。
+  BHUNP（形状名「BaseShape」）にも試験的に対応（作者はゲーム内で未確認）。INI の [Body] で BHUNP=0 にすると無効になります。
 - 公式の FSMP 4.1.1（確認済み。Scripts フォルダも必要）。改造版の FSMP は不要です。
 - 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
   違う体型で作ったコリジョンは、自動で体に合わせます。

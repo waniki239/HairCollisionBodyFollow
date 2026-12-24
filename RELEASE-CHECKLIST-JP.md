@@ -1,7 +1,7 @@
-# リリース手順チェックリスト（HCBF v0.4.1）
+# リリース手順チェックリスト（HCBF v0.5.0）
 
 ## 1. パッケージを作る
-- [ ] `version.txt` を `v0.4.1` にする（CMakeLists.txt と vcpkg.json は `0.4.1`）。
+- [ ] `version.txt` を `v0.5.0` にする（CMakeLists.txt と vcpkg.json は `0.5.0`）。
 - [ ] `feature/**` か `ci/**` ブランチへ push し、Actions の成果物（Artifacts）の zip を使う（`Enabled=0` でなければ止まる）。
 - [ ] zip の中身を確認する。
   - `SKSE\Plugins\HairCollisionBodyFollow.dll` と `.ini`
@@ -15,4 +15,4 @@
 - [ ] 一人称で体型を変え、三人称に戻しても追従している。
 
 ## 3. 公開
-- [ ] GitHub の Releases でタグ `v0.4.1` を `main` に付け、zip を添付し、`RELEASE-NOTES.md` を説明に貼る。
+- [ ] GitHub の Releases でタグ `v0.5.0` を `main` に付け、zip を添付し、`RELEASE-NOTES.md` を説明に貼る。
