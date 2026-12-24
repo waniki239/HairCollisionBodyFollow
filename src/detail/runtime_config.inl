@@ -103,6 +103,11 @@
                              << "Include=\n"
                              << "Exclude=\n"
                              << "\n"
+                             << "; Followers near the player (female teammates with a supported body) are handled like the player.\n"
+                             << "; Max: how many at once (0-20).\n"
+                             << "[Followers]\n"
+                             << "Enabled=1\n"
+                             << "Max=4\n\n"
                              << "; After a body change the player's physics is rebuilt once. The body must stay unchanged this\n"
                              << "; long before that happens (ms, 0-5000), so one change made in several steps costs one rebuild.\n"
                              << "[FSMP]\n"
@@ -124,6 +129,7 @@
             bool inFsmpSection = false;
             bool inHairSection = false;
             bool inBodySection = false;
+            bool inFollowersSection = false;
             std::string line;
             while (std::getline(input, line)) {
                 line = Trim(std::move(line));
@@ -139,9 +145,10 @@
                     inFsmpSection = section == "fsmp";
                     inHairSection = section == "hair";
                     inBodySection = section == "body";
+                    inFollowersSection = section == "followers";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection && !inBodySection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection && !inBodySection && !inFollowersSection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -160,6 +167,16 @@
                     g_runtimeOptions.confirmWithoutNotify = ParseBoolean(line.substr(equals + 1), true);
                 else if (inBodySection && key == "bhunp")
                     g_runtimeOptions.supportBhunp = ParseBoolean(line.substr(equals + 1), true);
+                else if (inFollowersSection && key == "enabled")
+                    g_runtimeOptions.followFollowers = ParseBoolean(line.substr(equals + 1), true);
+                else if (inFollowersSection && key == "max") {
+                    try {
+                        g_runtimeOptions.maxFollowers = static_cast<std::uint32_t>(std::min<unsigned long>(
+                            std::stoul(Trim(StripInlineComment(line.substr(equals + 1)))), 20ul));
+                    } catch (...) {
+                        // keep the default
+                    }
+                }
                 else if (inHairSection && key == "autodetect")
                     g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "fittobody")
@@ -188,14 +205,15 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : inBodySection ? "Body" : "FSMP");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : inBodySection ? "Body" : inFollowersSection ? "Followers" : "FSMP");
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} wigs={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} wigs={} followers={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
                             g_runtimeOptions.rebuildMappingOnWiderRestBody,
                             g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp, g_runtimeOptions.followWigs,
+                            g_runtimeOptions.followFollowers ? g_runtimeOptions.maxFollowers : 0u,
                             g_configPath.string());
         } catch (const std::exception& e) {
             SKSE::log::warn("[HCBF] failed to load runtime options; diagnostics remain disabled: {}", e.what());

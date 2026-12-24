@@ -14,13 +14,6 @@
 // Every shape is judged once per session and hair XML (and again if the Body mesh changes after a failed distance
 // test). The XML is part of the key because different hairs may use the same shape name and vertex count.
 
-    enum class HairVerdict { kRejected, kPending, kTooFar, kAccepted };
-
-    struct HairDetection {
-        HairVerdict verdict{HairVerdict::kRejected};
-        std::size_t bodyVertices{0};  // Body mesh the distance test ran against
-    };
-
     struct HairCandidate {
         std::string key;
         std::string name;
@@ -35,10 +28,8 @@
         bool accepted{false};
     };
 
-    // UI-task thread only, except the flag.
-    std::unordered_map<std::string, HairDetection> g_hairDetections;
+    // UI-task thread only.
     std::unordered_map<std::string, std::vector<std::string>> g_hairXmlShapes;  // path -> per-triangle-shape names
-    std::atomic_bool g_hairDetectJobActive{false};
 
     constexpr double kDetectBoneShare = 0.8;
     constexpr std::uint32_t kDetectMinBones = 3;
@@ -94,7 +85,7 @@
         return path;
     }
 
-    std::vector<RE::BSGeometry*> PlayerFaceShapes(RE::PlayerCharacter* player)
+    std::vector<RE::BSGeometry*> PlayerFaceShapes(RE::Actor* player)
     {
         std::vector<RE::BSGeometry*> out;
         if (auto* face = player->GetFaceNodeSkinned()) {
@@ -164,7 +155,7 @@
         }
     }
 
-    std::vector<HairSource> PlayerWigs(RE::PlayerCharacter* player)
+    std::vector<HairSource> PlayerWigs(RE::Actor* player)
     {
         std::vector<HairSource> out;
         auto* biped = g_runtimeOptions.followWigs ? player->GetActorRuntimeData().biped.get() : nullptr;
@@ -205,7 +196,7 @@
         return out;
     }
 
-    std::vector<HairSource> PlayerHairSources(RE::PlayerCharacter* player)
+    std::vector<HairSource> PlayerHairSources(RE::Actor* player)
     {
         auto sources = PlayerWigs(player);
         HairSource face;
@@ -251,7 +242,7 @@
     WigRest ReadWigRestPositions(RE::BSGeometry* geometry, std::size_t vertexCount, const std::vector<Triangle>& triangles,
                                  std::vector<Vec3>& out, std::string& path)
     {
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         if (!player)
             return WigRest::kNotAWig;
         for (const auto& source : PlayerWigs(player)) {
@@ -268,7 +259,7 @@
     }
 
     // Shapes to deform: named in the INI, KS Hairdos SMP, or found by the tests below.
-    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out)
+    void CollectDetectedHairShapes(RE::Actor* player, std::vector<RE::BSGeometry*>& out)
     {
         for (const auto& source : PlayerHairSources(player)) {
             for (auto* geometry : source.shapes) {
@@ -278,8 +269,8 @@
                 bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || name.starts_with("VirtualHairCollision");
                 if (!use && g_runtimeOptions.autoDetectHair) {
                     if (const auto* skin = SkinWithPartition(geometry)) {
-                        const auto it = g_hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
-                        use = it != g_hairDetections.end() && it->second.verdict == HairVerdict::kAccepted;
+                        const auto it = Track().hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
+                        use = it != Track().hairDetections.end() && it->second.verdict == HairVerdict::kAccepted;
                     }
                 }
                 if (use)
@@ -366,11 +357,11 @@
         return out;
     }
 
-    void DetectHairCollisions(RE::PlayerCharacter* player)
+    void DetectHairCollisions(RE::Actor* player)
     {
-        if (!g_runtimeOptions.autoDetectHair || g_hairDetectJobActive.load(std::memory_order_acquire))
+        if (!g_runtimeOptions.autoDetectHair || Track().hairDetectJobActive.load(std::memory_order_acquire))
             return;
-        auto bodyGuard = g_bodySnapshot.acquire();
+        auto bodyGuard = Track().bodySnapshot.acquire();
         if (!bodyGuard || bodyGuard->baseline.empty() || bodyGuard->triangles.empty())
             return;
         const auto bodyVertices = bodyGuard->baseline.size();
@@ -386,11 +377,11 @@
                     IsExcludedHairShape(name) || ContainsName(g_runtimeOptions.includedHairShapes, name))
                     continue;
                 const auto key = HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount);
-                if (const auto it = g_hairDetections.find(key); it != g_hairDetections.end() &&
+                if (const auto it = Track().hairDetections.find(key); it != Track().hairDetections.end() &&
                     !(it->second.verdict == HairVerdict::kTooFar && it->second.bodyVertices != bodyVertices))
                     continue;
 
-                auto& detection = g_hairDetections[key];
+                auto& detection = Track().hairDetections[key];
                 detection = {HairVerdict::kRejected, bodyVertices};
                 const auto boneCount = skin->skinData->GetBoneCount();
                 std::uint32_t bodyBones = 0;
@@ -420,10 +411,10 @@
                                         xmlFound ? "yes" : "not found", {}};
                 std::vector<Vec3> positions;
                 // A mesh HCBF has already deformed is judged by its authored positions.
-                const auto target = std::find_if(g_rebuildTargets.begin(), g_rebuildTargets.end(), [&](const RebuildTarget& t) {
+                const auto target = std::find_if(Track().rebuildTargets.begin(), Track().rebuildTargets.end(), [&](const RebuildTarget& t) {
                     return t.geometry.get() == geometry && t.skin.get() == skin && t.capture;
                 });
-                if (target != g_rebuildTargets.end()) {
+                if (target != Track().rebuildTargets.end()) {
                     positions = target->capture->positions;
                 } else {
                     std::vector<Triangle> triangles;
@@ -455,16 +446,18 @@
         const auto finish = [bodyVertices](const std::vector<std::string>& keys, const std::vector<HairDistance>& results) {
             for (const auto& key : keys) {
                 const auto it = std::find_if(results.begin(), results.end(), [&](const HairDistance& r) { return r.key == key; });
-                g_hairDetections[key] = {it != results.end() && it->accepted ? HairVerdict::kAccepted : HairVerdict::kTooFar, bodyVertices};
+                Track().hairDetections[key] = {it != results.end() && it->accepted ? HairVerdict::kAccepted : HairVerdict::kTooFar, bodyVertices};
             }
-            g_hairDetectJobActive.store(false, std::memory_order_release);
+            Track().hairDetectJobActive.store(false, std::memory_order_release);
         };
         std::vector<std::string> keys;
         for (const auto& candidate : candidates)
             keys.push_back(candidate.key);
-        g_hairDetectJobActive.store(true, std::memory_order_release);
+        Track().hairDetectJobActive.store(true, std::memory_order_release);
         try {
-            std::thread([candidates = std::move(candidates), bodyGuard = std::move(bodyGuard), keys, finish] {
+            std::thread([track = CurrentTrackRef(), candidates = std::move(candidates), guard = std::move(bodyGuard), keys, finish]() mutable {
+                TrackScope scope(track, TrackScope::Use::kNameOnly);  // also keeps the snapshot store of the guard alive
+                auto bodyGuard = std::move(guard);
                 auto results = std::make_shared<std::vector<HairDistance>>();
                 try {
                     const auto& body = *bodyGuard.get();
@@ -478,7 +471,10 @@
                     SKSE::log::error("[HCBF][DETECT] distance test failed with an unknown exception");
                 }
                 if (const auto* tasks = SKSE::GetTaskInterface())
-                    tasks->AddUITask([keys, results, finish] { finish(keys, *results); });
+                    tasks->AddUITask([track, keys, results, finish] {
+                        TrackScope taskScope(track);
+                        finish(keys, *results);
+                    });
             }).detach();
         } catch (const std::exception& e) {
             SKSE::log::error("[HCBF][DETECT] unable to start the distance test: {}", e.what());

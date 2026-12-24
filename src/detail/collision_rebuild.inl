@@ -17,24 +17,6 @@
     constexpr std::int64_t kRebuildMaxWaitNs = 2'000'000'000;  // apply even if the Body keeps changing
     constexpr float kRebuildMinDelta = 0.02f;                  // smaller changes do not justify a rebuild
 
-    struct RebuildTarget {
-        std::uint64_t id{};
-        RE::NiPointer<RE::BSGeometry> geometry;
-        RE::NiPointer<RE::NiSkinInstance> skin;
-        RE::NiPointer<RE::NiSkinPartition> authored;  // as loaded; possibly shared with other actors
-        RE::NiPointer<RE::NiSkinPartition> deformed;  // private copy, created on the first write
-        std::shared_ptr<const FsmpBaselineCapture> capture;  // authored positions
-        std::vector<Vec3> written;                           // positions the mesh holds now
-        std::uint64_t appliedRevision{0};
-        const void* dynamicData{};  // BSDynamicTriShape position buffer; null for a plain BSTriShape
-        bool verifyPending{false};  // set after a write, until one later check has seen the data unchanged
-        std::uint32_t reverts{0};
-        bool disabled{false};
-        // The mesh already differed from its file (RaceMenu morphs a wig itself). FSMP may have read it before that, so
-        // the first result is written and rebuilt even when it changes nothing.
-        bool forceRebuild{false};
-    };
-
     struct RebuildJob {
         std::uint64_t targetId{};
         std::shared_ptr<const FsmpBaselineCapture> capture;
@@ -47,23 +29,45 @@
         std::vector<Vec3> positions;
     };
 
-    // UI-task thread only.
-    std::vector<RebuildTarget> g_rebuildTargets;
-    // Last mapping per collision mesh name: keeps the anatomical anchors across armor swaps and re-equips.
-    std::unordered_map<std::string, std::shared_ptr<const FsmpMappingSnapshot>> g_rebuildMappings;
     std::uint64_t g_rebuildNextTargetId = 1;
-    std::uint64_t g_rebuildSeenRevision = 0;
-    std::int64_t g_rebuildRevisionChangedNs = 0;
-    std::int64_t g_rebuildPendingSinceNs = 0;
-    std::int64_t g_rebuildTargetAddedNs = 0;
-    // The mesh is already deformed but FSMP could not be asked to read it: retried by the next checks, first at
-    // their own pace (about 250 ms), then every 10 s until it works.
-    bool g_rebuildRequestFailed = false;
-    std::uint32_t g_rebuildRequestFailures = 0;
-    std::int64_t g_rebuildLastRequestNs = 0;
     constexpr std::uint32_t kRebuildFastRetries = 20;
     constexpr std::int64_t kRebuildSlowRetryNs = 10'000'000'000;
-    std::atomic_bool g_rebuildJobActive{false};
+
+    // Every actor's rebuild stalls the game for a moment, so a follower waits until the previous one is over.
+    constexpr std::int64_t kFollowerRebuildSpacingNs = 1'000'000'000;
+    std::int64_t g_lastPhysicsRebuildNs = 0;  // any actor; UI-task thread only
+
+    // Longest time between two FSMP steps around a rebuild, i.e. the hitch a player sees. Written on FSMP's thread.
+    std::atomic<std::int64_t> g_lastStepNs{0};
+    std::atomic<std::int64_t> g_normalStepNs{0};  // moving average outside of rebuilds
+    std::atomic<std::int64_t> g_stepWindowEndNs{0};
+    std::atomic<std::int64_t> g_longestStepNs{0};
+
+    void MeasureStep() noexcept
+    {
+        const auto now = SteadyNowNs();
+        const auto step = now - g_lastStepNs.exchange(now, std::memory_order_relaxed);
+        if (step <= 0 || step > 2'000'000'000)
+            return;  // first step, menu or loading screen
+        const auto end = g_stepWindowEndNs.load(std::memory_order_acquire);
+        if (end == 0) {
+            const auto normal = g_normalStepNs.load(std::memory_order_relaxed);
+            g_normalStepNs.store(normal == 0 ? step : normal + (step - normal) / 32, std::memory_order_relaxed);
+        } else if (now - step < end && step > g_longestStepNs.load(std::memory_order_relaxed)) {
+            g_longestStepNs.store(step, std::memory_order_relaxed);
+        }
+    }
+
+    void LogRebuildFrameTime()
+    {
+        const auto end = g_stepWindowEndNs.load(std::memory_order_acquire);
+        if (end == 0 || SteadyNowNs() < end)
+            return;
+        SKSE::log::info("[HCBF][TIMING] longest frame within 0.5 s after the last rebuild: {:.1f} ms (usual: {:.1f} ms)",
+                        g_longestStepNs.load(std::memory_order_relaxed) / 1.0e6, g_normalStepNs.load(std::memory_order_relaxed) / 1.0e6);
+        g_longestStepNs.store(0, std::memory_order_relaxed);
+        g_stepWindowEndNs.store(0, std::memory_order_release);
+    }
 
     class RebuildHeartbeatListener final : public hdt::IPreStepListener
     {
@@ -71,6 +75,7 @@
         RE::BSEventNotifyControl ProcessEvent(
             const hdt::PreStepEvent*, RE::BSTEventSource<hdt::PreStepEvent>*) override
         {
+            MeasureStep();
             NotifyInitialPlayerScanNeeded();  // throttled, non-blocking
             return RE::BSEventNotifyControl::kContinue;
         }
@@ -181,15 +186,15 @@
 
     void ResetRebuildTargets()
     {
-        for (auto& target : g_rebuildTargets)
+        for (auto& target : Track().rebuildTargets)
             RestoreRebuildTarget(target);
-        g_rebuildTargets.clear();
-        g_rebuildMappings.clear();
-        g_rebuildRequestFailed = false;
-        g_rebuildRequestFailures = 0;
-        g_rebuildSeenRevision = 0;
-        g_rebuildRevisionChangedNs = 0;
-        g_rebuildPendingSinceNs = 0;
+        Track().rebuildTargets.clear();
+        Track().rebuildMappings.clear();
+        Track().rebuildRequestFailed = false;
+        Track().rebuildRequestFailures = 0;
+        Track().rebuildSeenRevision = 0;
+        Track().rebuildRevisionChangedNs = 0;
+        Track().rebuildPendingSinceNs = 0;
     }
 
     // hair_detect.inl
@@ -302,7 +307,7 @@
                             name, target.id, target.written.size(),
                             target.dynamicData ? "dynamic (BSDynamicTriShape)" : "skin partition (BSTriShape)");
         }
-        g_rebuildTargets.push_back(std::move(target));
+        Track().rebuildTargets.push_back(std::move(target));
     }
 
     // Current Body surface point + authored offset. Also moves the stored
@@ -388,7 +393,7 @@
     bool RequestPhysicsRebuild()
     {
         auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-        RE::Actor* actor = RE::PlayerCharacter::GetSingleton();
+        RE::Actor* actor = CurrentActor();
         if (!vm || !actor)
             return false;
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
@@ -398,10 +403,12 @@
 
     bool TryPhysicsRebuild()
     {
-        g_rebuildLastRequestNs = SteadyNowNs();
-        g_rebuildRequestFailed = !RequestPhysicsRebuild();
-        g_rebuildRequestFailures = g_rebuildRequestFailed ? g_rebuildRequestFailures + 1 : 0;
-        return !g_rebuildRequestFailed;
+        Track().rebuildLastRequestNs = SteadyNowNs();
+        Track().rebuildRequestFailed = !RequestPhysicsRebuild();
+        g_lastPhysicsRebuildNs = Track().rebuildLastRequestNs;
+        g_stepWindowEndNs.store(g_lastPhysicsRebuildNs + 500'000'000, std::memory_order_release);
+        Track().rebuildRequestFailures = Track().rebuildRequestFailed ? Track().rebuildRequestFailures + 1 : 0;
+        return !Track().rebuildRequestFailed;
     }
 
     void ApplyRebuildResults(std::uint64_t epoch, std::uint64_t revision, std::vector<RebuildResult>& results)
@@ -410,14 +417,14 @@
             return;
         bool changed = false;
         for (auto& result : results) {
-            const auto it = std::find_if(g_rebuildTargets.begin(), g_rebuildTargets.end(),
+            const auto it = std::find_if(Track().rebuildTargets.begin(), Track().rebuildTargets.end(),
                 [&](const RebuildTarget& target) { return target.id == result.targetId; });
-            if (it == g_rebuildTargets.end())
+            if (it == Track().rebuildTargets.end())
                 continue;
             it->appliedRevision = revision;
             if (!result.mapping || result.positions.size() != it->written.size())
                 continue;  // mapping failed (already logged); retried with the next Body revision
-            g_rebuildMappings[result.mapping->bodyName] = result.mapping;
+            Track().rebuildMappings[result.mapping->bodyName] = result.mapping;
 
             float maxSquared = 0.0f;
             for (std::size_t i = 0; i < result.positions.size(); ++i)
@@ -456,13 +463,13 @@
     // right when FSMP reads it: put it back, and rebuild once more if it was lost right after our own write.
     void RetryPhysicsRebuild()
     {
-        if (!g_rebuildRequestFailed ||
-            (g_rebuildRequestFailures >= kRebuildFastRetries &&
-             SteadyNowNs() - g_rebuildLastRequestNs < kRebuildSlowRetryNs))
+        if (!Track().rebuildRequestFailed ||
+            (Track().rebuildRequestFailures >= kRebuildFastRetries &&
+             SteadyNowNs() - Track().rebuildLastRequestNs < kRebuildSlowRetryNs))
             return;
         if (TryPhysicsRebuild())
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested after a retry");
-        else if (g_rebuildRequestFailures == kRebuildFastRetries)
+        else if (Track().rebuildRequestFailures == kRebuildFastRetries)
             SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics cannot be called (retrying every 10 s); the hair collision keeps its old shape until then. Is Scripts\\DynamicHDT.pex of FSMP installed?");
     }
 
@@ -471,7 +478,7 @@
         RetryPhysicsRebuild();
         bool rebuild = false;
         std::vector<Vec3> current;
-        for (auto& target : g_rebuildTargets) {
+        for (auto& target : Track().rebuildTargets) {
             if (target.disabled || target.appliedRevision == 0)
                 continue;
             auto* partition = target.deformed ? target.deformed.get() : target.authored.get();
@@ -507,19 +514,21 @@
     void StartRebuildJob(SnapshotStore<BodyDeformationSnapshot>::ReadGuard bodyGuard)
     {
         std::vector<RebuildJob> jobs;
-        for (const auto& target : g_rebuildTargets) {
+        for (const auto& target : Track().rebuildTargets) {
             if (target.disabled || target.appliedRevision == bodyGuard->revision)
                 continue;
             RebuildJob job{target.id, target.capture, nullptr};
-            if (const auto it = g_rebuildMappings.find(target.capture->bodyName); it != g_rebuildMappings.end())
+            if (const auto it = Track().rebuildMappings.find(target.capture->bodyName); it != Track().rebuildMappings.end())
                 job.previous = it->second;
             jobs.push_back(std::move(job));
         }
         if (jobs.empty())
             return;
-        g_rebuildJobActive.store(true, std::memory_order_release);
+        Track().rebuildJobActive.store(true, std::memory_order_release);
         try {
-            std::thread([jobs = std::move(jobs), bodyGuard = std::move(bodyGuard)]() mutable {
+            std::thread([track = CurrentTrackRef(), jobs = std::move(jobs), guard = std::move(bodyGuard)]() mutable {
+                TrackScope scope(track, TrackScope::Use::kNameOnly);  // also keeps the snapshot store of the guard alive
+                auto bodyGuard = std::move(guard);
                 bool queued = false;
                 try {
                     const auto startNs = SteadyNowNs();
@@ -546,9 +555,10 @@
                         SKSE::log::info("[HCBF][TIMING] rebuild worker meshes={} elapsedMs={:.3f}",
                                         jobs.size(), (SteadyNowNs() - startNs) / 1.0e6);
                     if (const auto* tasks = SKSE::GetTaskInterface()) {
-                        tasks->AddUITask([epoch, revision, results] {
+                        tasks->AddUITask([track, epoch, revision, results] {
+                            TrackScope taskScope(track);
                             ApplyRebuildResults(epoch, revision, *results);
-                            g_rebuildJobActive.store(false, std::memory_order_release);
+                            Track().rebuildJobActive.store(false, std::memory_order_release);
                         });
                         queued = true;
                     }
@@ -558,22 +568,22 @@
                     SKSE::log::error("[HCBF][REBUILD] worker failed with an unknown exception");
                 }
                 if (!queued)
-                    g_rebuildJobActive.store(false, std::memory_order_release);
+                    Track().rebuildJobActive.store(false, std::memory_order_release);
             }).detach();
         } catch (const std::exception& e) {
-            g_rebuildJobActive.store(false, std::memory_order_release);
+            Track().rebuildJobActive.store(false, std::memory_order_release);
             SKSE::log::error("[HCBF][REBUILD] unable to start the worker: {}", e.what());
         }
     }
 
     // hair_detect.inl
-    void DetectHairCollisions(RE::PlayerCharacter* player);
-    void CollectDetectedHairShapes(RE::PlayerCharacter* player, std::vector<RE::BSGeometry*>& out);
+    void DetectHairCollisions(RE::Actor* player);
+    void CollectDetectedHairShapes(RE::Actor* player, std::vector<RE::BSGeometry*>& out);
 
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
     {
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         auto* root = player ? player->Get3D() : nullptr;
         if (!root)
             return;
@@ -583,7 +593,7 @@
         std::vector<RE::BSGeometry*> found;
         CollectRebuildGeometries(root, found);
         CollectDetectedHairShapes(player, found);
-        for (auto it = g_rebuildTargets.begin(); it != g_rebuildTargets.end();) {
+        for (auto it = Track().rebuildTargets.begin(); it != Track().rebuildTargets.end();) {
             const auto position = std::find(found.begin(), found.end(), it->geometry.get());
             bool keep = position != found.end() &&
                 it->geometry->GetGeometryRuntimeData().skinInstance.get() == it->skin.get() &&
@@ -598,40 +608,45 @@
                 ++it;
             } else {
                 RestoreRebuildTarget(*it);  // no-op when the mesh was replaced
-                it = g_rebuildTargets.erase(it);
+                it = Track().rebuildTargets.erase(it);
             }
         }
         for (auto* geometry : found) {
             AddRebuildTarget(geometry, player->GetFormID());
-            g_rebuildTargetAddedNs = SteadyNowNs();
+            Track().rebuildTargetAddedNs = SteadyNowNs();
         }
 
-        auto bodyGuard = g_bodySnapshot.acquire();
+        auto bodyGuard = Track().bodySnapshot.acquire();
         if (!bodyGuard || bodyGuard->trackingEpoch != g_bodyTrackingEpoch.load(std::memory_order_acquire))
             return;
         const auto revision = bodyGuard->revision;
         const auto now = SteadyNowNs();
-        if (revision != g_rebuildSeenRevision) {
-            g_rebuildSeenRevision = revision;
-            g_rebuildRevisionChangedNs = now;
+        if (revision != Track().rebuildSeenRevision) {
+            Track().rebuildSeenRevision = revision;
+            Track().rebuildRevisionChangedNs = now;
         }
-        const bool pending = std::any_of(g_rebuildTargets.begin(), g_rebuildTargets.end(),
+        const bool pending = std::any_of(Track().rebuildTargets.begin(), Track().rebuildTargets.end(),
             [&](const RebuildTarget& target) { return !target.disabled && target.appliedRevision != revision; });
         if (!pending) {
-            g_rebuildPendingSinceNs = 0;
+            Track().rebuildPendingSinceNs = 0;
             VerifyRebuildTargets();
             return;
         }
-        if (g_rebuildPendingSinceNs == 0)
-            g_rebuildPendingSinceNs = now;
-        if (g_rebuildJobActive.load(std::memory_order_acquire))
+        if (Track().rebuildPendingSinceNs == 0)
+            Track().rebuildPendingSinceNs = now;
+        if (Track().rebuildJobActive.load(std::memory_order_acquire))
             return;
         // One body change often arrives in several steps (weight, OBody, RaceMenu). Wait until it settles,
         // because every rebuild costs a short main-thread stall inside FSMP. The same applies to the hair: the game
         // rebuilds the head several times in the first seconds after a load.
         const auto delayNs = static_cast<std::int64_t>(g_runtimeOptions.rebuildDelayMs) * 1'000'000;
-        if (now - std::max(g_rebuildRevisionChangedNs, g_rebuildTargetAddedNs) < delayNs && now - g_rebuildPendingSinceNs < kRebuildMaxWaitNs)
+        if (now - std::max(Track().rebuildRevisionChangedNs, Track().rebuildTargetAddedNs) < delayNs && now - Track().rebuildPendingSinceNs < kRebuildMaxWaitNs)
             return;
-        g_rebuildPendingSinceNs = 0;
+        if (!IsPlayerTrack() && (g_playerTrack->rebuildJobActive.load(std::memory_order_acquire) ||
+                                 now - g_lastPhysicsRebuildNs < kFollowerRebuildSpacingNs ||
+                                 std::any_of(g_followerTracks.begin(), g_followerTracks.end(),
+                                     [](const auto& track) { return track->rebuildJobActive.load(std::memory_order_acquire); })))
+            return;  // one actor at a time, the player first
+        Track().rebuildPendingSinceNs = 0;
         StartRebuildJob(std::move(bodyGuard));
     }

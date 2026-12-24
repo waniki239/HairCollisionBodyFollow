@@ -9,22 +9,9 @@
 
     void QueueBodyUpdate();  // defined in body_lifecycle.inl
 
-    struct BodyChangeProbeState {
-        std::int64_t lastProbeNs{0};
-        std::int64_t lastChangeNs{0};
-        std::uint64_t lastHash{0};
-        std::uint64_t probes{0};
-        std::uint64_t probesSinceChange{0};
-        std::uint64_t changes{0};
-        double costSumUs{0.0};
-        double costMaxUs{0.0};
-        std::vector<Vec3> lastPositions;
-    };
-    BodyChangeProbeState g_bodyChangeProbe;
-
     void ResetBodyChangeProbe()
     {
-        g_bodyChangeProbe = BodyChangeProbeState{};
+        Track().bodyChangeProbe = BodyChangeProbeState{};
     }
 
     std::uint64_t HashPositions(const std::vector<Vec3>& positions) noexcept
@@ -44,19 +31,19 @@
     void ProbeSelectedBodyChange()
     {
         const auto intervalMs = g_runtimeOptions.bodyChangeProbeIntervalMs;
-        if (!g_runtimeOptions.diagnosticsEnabled || intervalMs == 0 || !g_initialBodyBaselineConfirmed)
+        if (!g_runtimeOptions.diagnosticsEnabled || intervalMs == 0 || !Track().initialBodyBaselineConfirmed)
             return;
-        auto* geometry = g_selectedBodyGeometryRef.get();
+        auto* geometry = Track().selectedBodyGeometryRef.get();
         if (!geometry)
             return;
-        auto& probe = g_bodyChangeProbe;
+        auto& probe = Track().bodyChangeProbe;
         const auto startNs = SteadyNowNs();
         if (probe.lastProbeNs != 0 && startNs - probe.lastProbeNs < static_cast<std::int64_t>(intervalMs) * 1000000LL)
             return;
         probe.lastProbeNs = startNs;
 
-        const auto state = g_shapes.find(geometry);
-        if (state == g_shapes.end())
+        const auto state = Track().shapes.find(geometry);
+        if (state == Track().shapes.end())
             return;
         auto skin = geometry->GetGeometryRuntimeData().skinInstance;
         if (!skin)

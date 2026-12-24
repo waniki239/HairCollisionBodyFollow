@@ -185,7 +185,7 @@
     std::vector<std::string> ResolveWornModelPaths(std::string& info)
     {
         std::vector<std::string> paths;
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         if (!player) {
             info = "no player";
             return paths;

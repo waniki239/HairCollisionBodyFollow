@@ -8,8 +8,6 @@
     // Fallback of ConfirmWithoutNotify when no validated rest baseline exists (UI-task thread only):
     // the live Body must stay unchanged this long before it is accepted as the baseline.
     constexpr std::int64_t kFallbackStableNs = 3'000'000'000;
-    std::uint64_t g_fallbackConfirmHash = 0;
-    std::int64_t g_fallbackStableSinceNs = 0;
 
     // [BodyChange] ConfirmWithoutNotify=1 (default): the unmorphed rest baseline does not
     // depend on when the morph owner finished, so the initial Body can be confirmed without
@@ -18,31 +16,83 @@
     // vertices stayed unchanged for kFallbackStableNs, so a transient early mesh is not adopted.
     void MaybeAutoConfirmInitialBody()
     {
-        if (!g_runtimeOptions.confirmWithoutNotify || g_initialBodyBaselineConfirmed ||
-            g_initialBodyConfirmationPending.load(std::memory_order_acquire) || !g_snapshotBodyGeometry)
+        if ((!g_runtimeOptions.confirmWithoutNotify && IsPlayerTrack()) || Track().initialBodyBaselineConfirmed ||
+            Track().initialBodyConfirmationPending.load(std::memory_order_acquire) || !Track().snapshotBodyGeometry)
             return;
-        const auto it = g_shapes.find(g_snapshotBodyGeometry);
-        if (it == g_shapes.end())
+        const auto it = Track().shapes.find(Track().snapshotBodyGeometry);
+        if (it == Track().shapes.end())
             return;
         if (!it->second.baselineIsRest) {
             if (it->second.vertices.empty())
                 return;
             const auto hash = HashPositions(it->second.vertices);
             const auto nowNs = SteadyNowNs();
-            if (g_fallbackStableSinceNs == 0 || hash != g_fallbackConfirmHash) {
-                g_fallbackConfirmHash = hash;
-                g_fallbackStableSinceNs = nowNs;
+            if (Track().fallbackStableSinceNs == 0 || hash != Track().fallbackConfirmHash) {
+                Track().fallbackConfirmHash = hash;
+                Track().fallbackStableSinceNs = nowNs;
                 return;
             }
-            if (nowNs - g_fallbackStableSinceNs < kFallbackStableNs)
+            if (nowNs - Track().fallbackStableSinceNs < kFallbackStableNs)
                 return;
             SKSE::log::warn("[HCBF] ConfirmWithoutNotify: no validated rest baseline; confirming the live Body after it stayed unchanged for {} s (its current surface becomes the baseline)",
                             kFallbackStableNs / 1000000000LL);
-            g_initialBodyConfirmationPending.store(true, std::memory_order_release);
+            Track().initialBodyConfirmationPending.store(true, std::memory_order_release);
             return;
         }
         SKSE::log::info("[HCBF] ConfirmWithoutNotify: confirming the initial Body from its validated rest baseline (no NotifyBodyUpdated required)");
-        g_initialBodyConfirmationPending.store(true, std::memory_order_release);
+        Track().initialBodyConfirmationPending.store(true, std::memory_order_release);
+    }
+
+    void UpdateFollowers();  // followers.inl
+
+    // One check of the current actor: notices Body and hair changes and starts the work they need.
+    void UpdateTrackedActor()
+    {
+        auto* player = CurrentActor();
+        if (player && player->Get3D()) {
+            // After initial confirmation, avoid copying every skinned mesh
+            // on each throttled FSMP event. A cheap selected-Geometry
+            // attachment/identity check handles the common case; a full
+            // tree scan is reserved for detach/replacement recovery.
+            if (Track().initialPlayerScanComplete.load(std::memory_order_acquire) &&
+                RefreshSelectedBodyIfNeeded()) {
+                UpdateRebuildTargets();
+                ProbeSelectedBodyChange();  // diagnostic, log-only
+                return;
+            }
+
+            ScanPlayerMeshes(true, false);
+            if (Track().selectedBodyGeometry.load(std::memory_order_acquire)) {
+                Track().initialPlayerScanComplete.store(Track().initialBodyBaselineConfirmed, std::memory_order_release);
+                if (!Track().initialBodyCandidateLogged) {
+                    Track().initialBodyCandidateLogged = true;
+                    SKSE::log::info("[HCBF] initial player Body candidate discovered from FSMP event; ownerFormId={:08X} provisional={}",
+                                    player->GetFormID(), !Track().initialBodyBaselineConfirmed);
+                }
+                MaybeAutoConfirmInitialBody();
+                ConfirmInitialBodyBaselineIfRequested();
+                if (!Track().initialBodyBaselineConfirmed) {
+                    const auto nowNs = SteadyNowNs();
+                    if (Track().initialBodyCandidateFirstSeenNs == 0) {
+                        Track().initialBodyCandidateFirstSeenNs = nowNs;
+                    } else if (!Track().notifyBodyUpdatedTimeoutWarned &&
+                               nowNs - Track().initialBodyCandidateFirstSeenNs > kNotifyBodyUpdatedTimeoutNs) {
+                        Track().notifyBodyUpdatedTimeoutWarned = true;
+                        SKSE::log::warn(
+                            "[HCBF] the initial Body is still unconfirmed {} s after the first Body candidate (confirmWithoutNotify={}); Body tracking stays provisional and no hair collision writeback happens yet. {}",
+                            (nowNs - Track().initialBodyCandidateFirstSeenNs) / 1000000000LL,
+                            g_runtimeOptions.confirmWithoutNotify,
+                            g_runtimeOptions.confirmWithoutNotify
+                                ? "No validated rest baseline was found and the live Body keeps changing; it is confirmed automatically once it stays unchanged for 3 s."
+                                : "[BodyChange] ConfirmWithoutNotify=0 waits for HCBFNative.NotifyBodyUpdated; call it from the body MOD or set ConfirmWithoutNotify=1.");
+                        FlushLog();
+                    }
+                }
+                UpdateRebuildTargets();
+            } else {
+                Track().initialPlayerScanComplete.store(false, std::memory_order_release);
+            }
+        }
     }
 
     void QueueInitialPlayerScanTask()
@@ -56,52 +106,9 @@
                 g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
                 return;
             }
-            auto* player = RE::PlayerCharacter::GetSingleton();
-            if (player && player->Get3D()) {
-                // After initial confirmation, avoid copying every skinned mesh
-                // on each throttled FSMP event. A cheap selected-Geometry
-                // attachment/identity check handles the common case; a full
-                // tree scan is reserved for detach/replacement recovery.
-                if (g_initialPlayerScanComplete.load(std::memory_order_acquire) &&
-                    RefreshSelectedBodyIfNeeded()) {
-                    UpdateRebuildTargets();
-                    ProbeSelectedBodyChange();  // diagnostic, log-only
-                    g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
-                    return;
-                }
-
-                ScanPlayerMeshes(true, false);
-                if (g_selectedBodyGeometry.load(std::memory_order_acquire)) {
-                    g_initialPlayerScanComplete.store(g_initialBodyBaselineConfirmed, std::memory_order_release);
-                    if (!g_initialBodyCandidateLogged) {
-                        g_initialBodyCandidateLogged = true;
-                        SKSE::log::info("[HCBF] initial player Body candidate discovered from FSMP event; ownerFormId={:08X} provisional={}",
-                                        player->GetFormID(), !g_initialBodyBaselineConfirmed);
-                    }
-                    MaybeAutoConfirmInitialBody();
-                    ConfirmInitialBodyBaselineIfRequested();
-                    if (!g_initialBodyBaselineConfirmed) {
-                        const auto nowNs = SteadyNowNs();
-                        if (g_initialBodyCandidateFirstSeenNs == 0) {
-                            g_initialBodyCandidateFirstSeenNs = nowNs;
-                        } else if (!g_notifyBodyUpdatedTimeoutWarned &&
-                                   nowNs - g_initialBodyCandidateFirstSeenNs > kNotifyBodyUpdatedTimeoutNs) {
-                            g_notifyBodyUpdatedTimeoutWarned = true;
-                            SKSE::log::warn(
-                                "[HCBF] the initial Body is still unconfirmed {} s after the first Body candidate (confirmWithoutNotify={}); Body tracking stays provisional and no hair collision writeback happens yet. {}",
-                                (nowNs - g_initialBodyCandidateFirstSeenNs) / 1000000000LL,
-                                g_runtimeOptions.confirmWithoutNotify,
-                                g_runtimeOptions.confirmWithoutNotify
-                                    ? "No validated rest baseline was found and the live Body keeps changing; it is confirmed automatically once it stays unchanged for 3 s."
-                                    : "[BodyChange] ConfirmWithoutNotify=0 waits for HCBFNative.NotifyBodyUpdated; call it from the body MOD or set ConfirmWithoutNotify=1.");
-                            FlushLog();
-                        }
-                    }
-                    UpdateRebuildTargets();
-                } else {
-                    g_initialPlayerScanComplete.store(false, std::memory_order_release);
-                }
-            }
+            UpdateTrackedActor();
+            UpdateFollowers();
+            LogRebuildFrameTime();
             g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
         });
     }
@@ -113,17 +120,17 @@
     // exclusively from UI tasks, after the selected Geometry has been sampled.
     void ConfirmInitialBodyBaselineIfRequested()
     {
-        if (g_initialBodyBaselineConfirmed) {
-            g_initialBodyConfirmationPending.store(false, std::memory_order_release);
+        if (Track().initialBodyBaselineConfirmed) {
+            Track().initialBodyConfirmationPending.store(false, std::memory_order_release);
             return;
         }
-        if (!g_initialBodyConfirmationPending.load(std::memory_order_acquire) ||
-            !g_snapshotBodyGeometry) {
+        if (!Track().initialBodyConfirmationPending.load(std::memory_order_acquire) ||
+            !Track().snapshotBodyGeometry) {
             return;
         }
 
-        auto it = g_shapes.find(g_snapshotBodyGeometry);
-        if (it == g_shapes.end() || it->second.baselineVertices.empty() ||
+        auto it = Track().shapes.find(Track().snapshotBodyGeometry);
+        if (it == Track().shapes.end() || it->second.baselineVertices.empty() ||
             it->second.vertices.empty() || it->second.triangles.empty() ||
             it->second.baselineVertices.size() != it->second.vertices.size()) {
             SKSE::log::warn("[HCBF] initial Body confirmation deferred: selected live Body candidate is not ready");
@@ -134,11 +141,11 @@
         // Confirm availability only. Do not rebase to the current morphed shape:
         // the first-seen or transferred rest surface must remain the reference so
         // the initial morph displacement is not discarded.
-        g_initialBodyBaselineConfirmed = true;
-        g_initialBodyCandidateLogged = true;
-        g_initialBodyConfirmationPending.store(false, std::memory_order_release);
-        g_initialPlayerScanComplete.store(true, std::memory_order_release);
-        g_bodySnapshot.publish(nullptr);
+        Track().initialBodyBaselineConfirmed = true;
+        Track().initialBodyCandidateLogged = true;
+        Track().initialBodyConfirmationPending.store(false, std::memory_order_release);
+        Track().initialPlayerScanComplete.store(true, std::memory_order_release);
+        Track().bodySnapshot.publish(nullptr);
         PublishBodySnapshot(state);
 
         SKSE::log::info(
@@ -148,8 +155,31 @@
     }
 
 
-    // Drops every piece of tracked Body state so the next update performs a
-    // fresh discovery. UI-task thread only.
+    // Forgets the current actor and puts its original meshes back, so the next update performs a fresh discovery.
+    void ResetCurrentTrack()
+    {
+        Track().bodySnapshot.publish(nullptr);
+        Track().bodySnapshotPublishedAtNs.store(0, std::memory_order_release);
+        SetSelectedBodyGeometry(nullptr);
+        Track().shapes.clear();
+        Track().snapshotBodySkin = nullptr;
+        Track().snapshotBodyGeometry = nullptr;
+        Track().snapshotBodyIsPreferred = false;
+        Track().initialPlayerScanComplete.store(false, std::memory_order_release);
+        Track().initialBodyBaselineConfirmed = false;
+        Track().initialBodyCandidateLogged = false;
+        Track().initialBodyCandidateFirstSeenNs = 0;
+        Track().notifyBodyUpdatedTimeoutWarned = false;
+        Track().initialBodyConfirmationPending.store(false, std::memory_order_release);
+        Track().fallbackConfirmHash = 0;
+        Track().fallbackStableSinceNs = 0;
+        ResetBodyChangeProbe();
+        ResetRebuildTargets();
+        Track().lastScanNs = 0;
+        Track().emptyScans = 0;
+    }
+
+    // Drops every piece of tracked state of every actor. UI-task thread only.
     void ResetBodyTracking(const char* reason)
     {
         SKSE::log::info("[HCBF] resetting Body tracking: {}", reason);
@@ -161,26 +191,15 @@
         {
             std::lock_guard lifecycleLock(g_trackingLifecycleMutex);
             g_bodyTrackingEpoch.fetch_add(1, std::memory_order_acq_rel);
-            g_bodySnapshot.publish(nullptr);
-            g_bodySnapshotPublishedAtNs.store(0, std::memory_order_release);
         }
         g_lastInitialScanRequestTick.store(0, std::memory_order_relaxed);
 
-        SetSelectedBodyGeometry(nullptr);
-        g_shapes.clear();
-        g_snapshotBodySkin = nullptr;
-        g_snapshotBodyGeometry = nullptr;
-        g_snapshotBodyIsPreferred = false;
-        g_initialPlayerScanComplete.store(false, std::memory_order_release);
-        g_initialBodyBaselineConfirmed = false;
-        g_initialBodyCandidateLogged = false;
-        g_initialBodyCandidateFirstSeenNs = 0;
-        g_notifyBodyUpdatedTimeoutWarned = false;
-        g_initialBodyConfirmationPending.store(false, std::memory_order_release);
-        g_fallbackConfirmHash = 0;
-        g_fallbackStableSinceNs = 0;
-        ResetBodyChangeProbe();
-        ResetRebuildTargets();
+        ResetCurrentTrack();
+        for (const auto& track : g_followerTracks) {
+            TrackScope scope(track);
+            ResetCurrentTrack();
+        }
+        g_followerTracks.clear();
     }
 
     // Searches the live tree under `root` for `target`. Walks downward only, so
@@ -209,9 +228,9 @@
     // (same Get3D() the initial scan uses).
     bool IsSelectedBodyStillAttached()
     {
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         auto* root = player ? player->Get3D() : nullptr;
-        auto* geometry = g_selectedBodyGeometryRef.get();
+        auto* geometry = Track().selectedBodyGeometryRef.get();
         if (!root || !geometry)
             return false;
         return TreeContains(root, geometry);
@@ -222,9 +241,9 @@
     // the caller to perform the full tree scan (initial discovery or detach).
     bool RefreshSelectedBodyIfNeeded()
     {
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         auto* root = player ? player->Get3D() : nullptr;
-        auto* geometry = g_selectedBodyGeometryRef.get();
+        auto* geometry = Track().selectedBodyGeometryRef.get();
         if (!root || !geometry || !TreeContains(root, geometry))
             return false;
 
@@ -241,8 +260,8 @@
         if (!currentPartition)
             return false;
 
-        const auto state = g_shapes.find(selectedGeometry);
-        if (state == g_shapes.end())
+        const auto state = Track().shapes.find(selectedGeometry);
+        if (state == Track().shapes.end())
             return false;
 
         const bool skinChanged = state->second.skin.get() != skin.get();
@@ -269,15 +288,15 @@
         }
         g_bodyUpdatePending.store(false, std::memory_order_release);
         const auto requestCount = g_papyrusBodyUpdateRequests.load(std::memory_order_acquire);
-        auto* selected = g_selectedBodyGeometry.load(std::memory_order_acquire);
+        auto* selected = Track().selectedBodyGeometry.load(std::memory_order_acquire);
         if (selected && !IsSelectedBodyStillAttached()) {
             SKSE::log::info("[HCBF] selected Body detached; rediscovering current live Body mesh and preserving FSMP anchors for remap");
             ScanPlayerMeshes(true, false);
-            selected = g_selectedBodyGeometry.load(std::memory_order_acquire);
+            selected = Track().selectedBodyGeometry.load(std::memory_order_acquire);
         }
         SKSE::log::info(
             "[HCBF] Body update task begin request={} selectedGeometry={} selectedSkin={}",
-            requestCount, static_cast<const void*>(selected), static_cast<const void*>(g_snapshotBodySkin));
+            requestCount, static_cast<const void*>(selected), static_cast<const void*>(Track().snapshotBodySkin));
         FlushLog();
         if (selected) {
             // Once the initial Body has been located, subsequent notifications
@@ -288,17 +307,17 @@
             // One initial lookup is required to discover the target Body Geometry.
             ScanPlayerMeshes(true, false);
         }
-        if (g_selectedBodyGeometry.load(std::memory_order_acquire))
-            g_initialPlayerScanComplete.store(g_initialBodyBaselineConfirmed, std::memory_order_release);
+        if (Track().selectedBodyGeometry.load(std::memory_order_acquire))
+            Track().initialPlayerScanComplete.store(Track().initialBodyBaselineConfirmed, std::memory_order_release);
         ConfirmInitialBodyBaselineIfRequested();
         {
-            auto bodyGuard = g_bodySnapshot.acquire();
+            auto bodyGuard = Track().bodySnapshot.acquire();
             const auto* body = bodyGuard.get();
             SKSE::log::info(
                 "[HCBF] Body update task state request={} selectedGeometry={} selectedSkin={} bodySnapshot={} bodyGeneration={} bodyVertices={}",
                 requestCount,
-                static_cast<const void*>(g_selectedBodyGeometry.load(std::memory_order_acquire)),
-                static_cast<const void*>(g_snapshotBodySkin),
+                static_cast<const void*>(Track().selectedBodyGeometry.load(std::memory_order_acquire)),
+                static_cast<const void*>(Track().snapshotBodySkin),
                 body != nullptr, body ? body->generation : 0, body ? body->positions.size() : 0);
             FlushLog();
         }
@@ -322,12 +341,12 @@
     {
         const auto request = g_papyrusBodyUpdateRequests.fetch_add(1, std::memory_order_relaxed) + 1;
         g_lastBodyNotifyNs.store(SteadyNowNs(), std::memory_order_release);
-        g_initialBodyConfirmationPending.store(true, std::memory_order_release);
+        Track().initialBodyConfirmationPending.store(true, std::memory_order_release);
         g_bodyUpdatePending.store(true, std::memory_order_release);
         SKSE::log::info(
             "[HCBF] Papyrus NotifyBodyUpdated received request={} selectedGeometry={} taskQueued={}",
             request,
-            static_cast<const void*>(g_selectedBodyGeometry.load(std::memory_order_acquire)),
+            static_cast<const void*>(Track().selectedBodyGeometry.load(std::memory_order_acquire)),
             g_bodyUpdateTaskQueued.load(std::memory_order_acquire));
         FlushLog();
         QueueBodyUpdate();

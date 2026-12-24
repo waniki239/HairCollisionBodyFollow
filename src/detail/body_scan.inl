@@ -26,32 +26,32 @@
 
     void ScanPlayerMeshes(bool sampleBody, bool sampleAll)
     {
-        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* player = CurrentActor();
         auto* root = player ? player->Get3D() : nullptr;
         if (player)
-            g_playerFormId.store(player->GetFormID(), std::memory_order_release);
+            Track().formId.store(player->GetFormID(), std::memory_order_release);
         if (root) {
             std::unordered_set<RE::NiAVObject*> visited;
             std::unordered_set<RE::BSGeometry*> seen;
             VisitObject(root, visited, seen, sampleBody, sampleAll);
 
-            for (auto it = g_shapes.begin(); it != g_shapes.end();) {
+            for (auto it = Track().shapes.begin(); it != Track().shapes.end();) {
                 if (!seen.contains(it->first)) {
                     const bool wasWatchedShape = IsWatchedShape(it->second.shapeName);
                     if (wasWatchedShape)
                         SKSE::log::info("[HCBF] watched shape detached; shape='{}'", it->second.shapeName);
-                    if (it->first == g_snapshotBodyGeometry) {
-                        g_snapshotBodySkin = nullptr;
-                        g_snapshotBodyGeometry = nullptr;
+                    if (it->first == Track().snapshotBodyGeometry) {
+                        Track().snapshotBodySkin = nullptr;
+                        Track().snapshotBodyGeometry = nullptr;
                         SetSelectedBodyGeometry(nullptr);
-                        g_initialPlayerScanComplete.store(false, std::memory_order_release);
-                        if (!g_initialBodyBaselineConfirmed)
-                            g_initialBodyCandidateLogged = false;
-                        g_snapshotBodyIsPreferred = false;
-                        g_bodySnapshot.publish(nullptr);
+                        Track().initialPlayerScanComplete.store(false, std::memory_order_release);
+                        if (!Track().initialBodyBaselineConfirmed)
+                            Track().initialBodyCandidateLogged = false;
+                        Track().snapshotBodyIsPreferred = false;
+                        Track().bodySnapshot.publish(nullptr);
                         SKSE::log::info("[HCBF] selected Body snapshot invalidated after detach");
                     }
-                    it = g_shapes.erase(it);
+                    it = Track().shapes.erase(it);
                 } else {
                     ++it;
                 }
@@ -59,32 +59,32 @@
 
             // If the selected Body Geometry detached while another tracked Body
             // candidate remains in the current player tree, recover that candidate.
-            if (!g_snapshotBodySkin) {
-                auto best = g_shapes.end();
+            if (!Track().snapshotBodySkin) {
+                auto best = Track().shapes.end();
                 bool bestPreferred = false;
-                for (auto it = g_shapes.begin(); it != g_shapes.end(); ++it) {
+                for (auto it = Track().shapes.begin(); it != Track().shapes.end(); ++it) {
                     if (!IsBodyShape(it->second.shapeName))
                         continue;
                     const bool preferred = IsPrimaryBodyShape(it->second.shapeName);
-                    if (best == g_shapes.end() || (preferred && !bestPreferred)) {
+                    if (best == Track().shapes.end() || (preferred && !bestPreferred)) {
                         best = it;
                         bestPreferred = preferred;
                     }
                 }
-                if (best != g_shapes.end()) {
-                    g_snapshotBodySkin = best->second.skin.get();
-                    g_snapshotBodyGeometry = best->first;
-                    g_snapshotBodyIsPreferred = bestPreferred;
+                if (best != Track().shapes.end()) {
+                    Track().snapshotBodySkin = best->second.skin.get();
+                    Track().snapshotBodyGeometry = best->first;
+                    Track().snapshotBodyIsPreferred = bestPreferred;
                     SetSelectedBodyGeometry(best->second.geometry);
-                    g_bodySnapshot.publish(nullptr);
+                    Track().bodySnapshot.publish(nullptr);
                     // The first discovered live Body remains provisional until
                     // the morph owner confirms completion through Papyrus.
                     PublishBodySnapshot(best->second);  // no-op before initial confirmation
                     SKSE::log::info("[HCBF] selected current live Body candidate shape='{}' preferred={} provisional={}",
-                                    best->second.shapeName, bestPreferred, !g_initialBodyBaselineConfirmed);
+                                    best->second.shapeName, bestPreferred, !Track().initialBodyBaselineConfirmed);
                 } else {
                     // Tells a user (and a bug report) what the unsupported body or outfit calls its shapes.
-                    for (const auto& [geometry, state] : g_shapes) {
+                    for (const auto& [geometry, state] : Track().shapes) {
                         if (state.skin && HasTorsoBones(*state.skin) && ShouldLogWarningOnce("no-body:" + state.shapeName))
                             SKSE::log::info("[HCBF][BODY] no supported body shape worn; torso shape found: '{}' vertices={}",
                                             state.shapeName, state.vertices.size());
