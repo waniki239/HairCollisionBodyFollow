@@ -263,8 +263,7 @@
 
     bool IsVisibleShape(RE::BSGeometry* geometry)
     {
-        auto* property = geometry->GetGeometryRuntimeData().properties[RE::BSGeometry::States::kEffect].get();
-        const auto* shader = property ? netimmerse_cast<RE::BSShaderProperty*>(property) : nullptr;
+        const auto* shader = geometry->GetGeometryRuntimeData().shaderProperty.get();
         return shader && shader->alpha > 0.0f;
     }
 
