@@ -85,16 +85,29 @@
         bool ok_{true};
     };
 
-    // Returns false and fills `error` when the buffer is not a supported NIF or the
-    // named shape is absent. The vertex data is one shape-wide buffer for all partitions.
-    // Shapes with several partitions return positions without triangles.
-    inline bool ParseNifRestShape(const std::uint8_t* data,
-                                  std::size_t size,
-                                  std::string_view shapeName,
-                                  NifRestShape& out,
-                                  std::string& error)
+    struct NifBlock {
+        std::string_view type;  // points into NifHeader::types
+        std::size_t offset;
+        std::uint32_t size;
+    };
+
+    struct NifHeader {
+        NifHeader() = default;
+        NifHeader(const NifHeader&) = delete;
+        NifHeader& operator=(const NifHeader&) = delete;
+        std::vector<std::string> types;
+        std::vector<std::string> strings;
+        std::vector<NifBlock> blocks;
+        std::uint32_t stream = 0;  // 100: Skyrim SE, 83: Skyrim LE (still loaded by SE; other mesh blocks, same header)
+
+        bool HasString(std::int32_t index) const noexcept
+        {
+            return index >= 0 && static_cast<std::size_t>(index) < strings.size();
+        }
+    };
+
+    inline bool ParseNifHeader(const std::uint8_t* data, std::size_t size, NifHeader& out, std::string& error)
     {
-        out = {};
         NifByteReader reader(data, size);
         constexpr std::string_view kMagic = "Gamebryo File Format, Version 20.2.0.7\n";
         if (size < kMagic.size() || std::memcmp(data, kMagic.data(), kMagic.size()) != 0) {
@@ -110,19 +123,19 @@
         reader.Skip(4);                        // user version
         const auto blockCount = reader.Read<std::uint32_t>();
         const auto userVersion2 = reader.Read<std::uint32_t>();
-        if (!reader.ok() || userVersion2 != 100 || blockCount == 0 || blockCount > 100000) {
+        if (!reader.ok() || (userVersion2 != 100 && userVersion2 != 83) || blockCount == 0 || blockCount > 100000) {
             error = "unsupported NIF stream version or block count";
             return false;
         }
+        out.stream = userVersion2;
         for (int i = 0; i < 3; ++i) {          // author, process script, export script
             const auto length = reader.Read<std::uint8_t>();
             reader.Skip(length);
         }
         const auto typeCount = reader.Read<std::uint16_t>();
-        std::vector<std::string> types;
-        types.reserve(typeCount);
+        out.types.reserve(typeCount);
         for (std::uint16_t i = 0; i < typeCount && reader.ok(); ++i)
-            types.push_back(reader.ReadSizedString(256));
+            out.types.push_back(reader.ReadSizedString(256));
         std::vector<std::uint16_t> blockTypes(blockCount);
         std::vector<std::uint32_t> blockSizes(blockCount);
         for (auto& value : blockTypes) value = reader.Read<std::uint16_t>();
@@ -133,28 +146,77 @@
             error = "corrupt NIF header";
             return false;
         }
-        std::vector<std::string> strings;
-        strings.reserve(stringCount);
+        out.strings.reserve(stringCount);
         for (std::uint32_t i = 0; i < stringCount && reader.ok(); ++i)
-            strings.push_back(reader.ReadSizedString(4096));
+            out.strings.push_back(reader.ReadSizedString(4096));
         reader.Skip(4);                        // group count
         if (!reader.ok()) {
             error = "corrupt NIF header";
             return false;
         }
 
-        struct Block { std::string_view type; std::size_t offset; std::uint32_t size; };
-        std::vector<Block> blocks;
-        blocks.reserve(blockCount);
+        out.blocks.reserve(blockCount);
         std::size_t offset = reader.position();
         for (std::uint32_t i = 0; i < blockCount; ++i) {
-            if (blockTypes[i] >= types.size() || blockSizes[i] > size - offset) {
+            if (blockTypes[i] >= out.types.size() || blockSizes[i] > size - offset) {
                 error = "corrupt NIF block table";
                 return false;
             }
-            blocks.push_back({types[blockTypes[i]], offset, blockSizes[i]});
+            out.blocks.push_back({out.types[blockTypes[i]], offset, blockSizes[i]});
             offset += blockSizes[i];
         }
+        return true;
+    }
+
+    // What FSMP needs to know about a worn model: its physics XML files and the names its shapes have in the file.
+    struct NifWornInfo {
+        std::vector<std::string> xmlPaths;
+        std::vector<std::string> shapes;
+    };
+
+    inline bool ReadNifWornInfo(const std::uint8_t* data, std::size_t size, NifWornInfo& out, std::string& error)
+    {
+        out = {};
+        NifHeader header;
+        if (!ParseNifHeader(data, size, header, error))
+            return false;
+        for (const auto& block : header.blocks) {
+            NifByteReader reader(data + block.offset, block.size);
+            if (block.type == "NiStringExtraData") {
+                const auto name = reader.Read<std::int32_t>();
+                const auto value = reader.Read<std::int32_t>();
+                if (reader.ok() && header.HasString(name) && header.HasString(value) &&
+                    header.strings[static_cast<std::size_t>(name)] == "HDT Skinned Mesh Physics Object")
+                    out.xmlPaths.push_back(header.strings[static_cast<std::size_t>(value)]);
+            } else if (block.type == "BSTriShape" || block.type == "BSDynamicTriShape" || block.type == "BSSubIndexTriShape" ||
+                       block.type == "NiTriShape") {
+                const auto name = reader.Read<std::int32_t>();
+                if (reader.ok() && header.HasString(name))
+                    out.shapes.push_back(header.strings[static_cast<std::size_t>(name)]);
+            }
+        }
+        return true;
+    }
+
+    // Returns false and fills `error` when the buffer is not a supported NIF or the
+    // named shape is absent. The vertex data is one shape-wide buffer for all partitions.
+    // Shapes with several partitions return positions without triangles.
+    inline bool ParseNifRestShape(const std::uint8_t* data,
+                                  std::size_t size,
+                                  std::string_view shapeName,
+                                  NifRestShape& out,
+                                  std::string& error)
+    {
+        out = {};
+        NifHeader header;
+        if (!ParseNifHeader(data, size, header, error))
+            return false;
+        if (header.stream != 100) {
+            error = "Skyrim LE mesh format";
+            return false;
+        }
+        const auto& strings = header.strings;
+        const auto& blocks = header.blocks;
 
         for (std::size_t i = 0; i < blocks.size(); ++i) {
             if (blocks[i].type != "BSTriShape" || blocks[i].size < 4)
@@ -166,7 +228,7 @@
                 continue;
 
             // The skin partition is the next NiSkinPartition block after this shape.
-            const Block* partitionBlock = nullptr;
+            const NifBlock* partitionBlock = nullptr;
             for (std::size_t j = i + 1; j < blocks.size() && j <= i + 6; ++j) {
                 if (blocks[j].type == "NiSkinPartition") {
                     partitionBlock = &blocks[j];

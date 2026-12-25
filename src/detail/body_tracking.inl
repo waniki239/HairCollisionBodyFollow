@@ -6,9 +6,9 @@
     {
         // Avoid releasing and reacquiring the same NiObject reference on every
         // Body notification; a transient refcount drop could otherwise destroy it.
-        if (g_selectedBodyGeometryRef.get() != geometry)
-            g_selectedBodyGeometryRef.reset(geometry);
-        g_selectedBodyGeometry.store(reinterpret_cast<RE::BSTriShape*>(geometry), std::memory_order_release);
+        if (Track().selectedBodyGeometryRef.get() != geometry)
+            Track().selectedBodyGeometryRef.reset(geometry);
+        Track().selectedBodyGeometry.store(reinterpret_cast<RE::BSTriShape*>(geometry), std::memory_order_release);
     }
 
 
@@ -77,16 +77,16 @@
                 "[HCBF] ignored non-3BA Body geometry shape='{}' geometry={} skin={}",
                 shapeName, static_cast<const void*>(geometry), static_cast<const void*>(skin.get()));
         }
-        auto it = g_shapes.find(geometry);
-        if (it == g_shapes.end() && IsWatchedShape(shapeName) && g_runtimeOptions.diagnosticsEnabled) {
+        auto it = Track().shapes.find(geometry);
+        if (it == Track().shapes.end() && IsWatchedShape(shapeName) && g_runtimeOptions.diagnosticsEnabled) {
             LogTransformChain(geometry, shapeName);
         }
-        const bool isNewShape = it == g_shapes.end();
+        const bool isNewShape = it == Track().shapes.end();
         if (isNewShape && shapeName == kBhunpBodyShape && IsBodyShape(shapeName) && !HasTorsoBones(*skin))
             return;
         if (!isNewShape) {
             it->second.geometry = geometry;
-            if (it->first == g_snapshotBodyGeometry)
+            if (it->first == Track().snapshotBodyGeometry)
                 SetSelectedBodyGeometry(geometry);
         }
         const bool partitionChanged = !isNewShape &&
@@ -118,8 +118,8 @@
         if (!isNewShape && it->second.skin.get() != skin.get()) {
             auto& replaced = it->second;
             const auto* oldSkin = replaced.skin.get();
-            const bool isSelectedGeometry = geometry == g_snapshotBodyGeometry;
-            const bool wasSharedSelectedSkin = oldSkin && oldSkin == g_snapshotBodySkin &&
+            const bool isSelectedGeometry = geometry == Track().snapshotBodyGeometry;
+            const bool wasSharedSelectedSkin = oldSkin && oldSkin == Track().snapshotBodySkin &&
                 !isSelectedGeometry && IsBodyShape(shapeName) && IsPrimaryBodyShape(shapeName);
             replaced.skin = skin;
             replaced.partition = currentPartition;
@@ -136,12 +136,12 @@
                 replaced.bodyGeneration = AdvanceBodyGeneration();
 
                 if (isSelectedGeometry || wasSharedSelectedSkin) {
-                    const auto oldSelectedSkin = g_snapshotBodySkin;
-                    g_snapshotBodySkin = skin.get();
-                    g_snapshotBodyGeometry = geometry;
-                    g_snapshotBodyIsPreferred = IsPrimaryBodyShape(shapeName);
+                    const auto oldSelectedSkin = Track().snapshotBodySkin;
+                    Track().snapshotBodySkin = skin.get();
+                    Track().snapshotBodyGeometry = geometry;
+                    Track().snapshotBodyIsPreferred = IsPrimaryBodyShape(shapeName);
                     SetSelectedBodyGeometry(geometry);
-                    g_bodySnapshot.publish(nullptr);
+                    Track().bodySnapshot.publish(nullptr);
                     PublishBodySnapshot(replaced);
                     SKSE::log::info(
                         "[HCBF] Body Skin replacement shape='{}' reason='new-live-mesh-baseline' oldSkin={} newSkin={} geometry={} generation={} vertices={} triangles={}",
@@ -172,28 +172,28 @@
                 AssignBodyBaseline(state, "new-shape");
                 state.bodyGeneration = AdvanceBodyGeneration();
             }
-            auto [insertedIt, inserted] = g_shapes.emplace(geometry, std::move(state));
+            auto [insertedIt, inserted] = Track().shapes.emplace(geometry, std::move(state));
             bool selectedBodySnapshot = false;
             if (inserted && IsBodyShape(shapeName)) {
                 const bool preferred = IsPrimaryBodyShape(shapeName);
-                const auto selectedGeometry = g_selectedBodyGeometry.load(std::memory_order_acquire);
+                const auto selectedGeometry = Track().selectedBodyGeometry.load(std::memory_order_acquire);
                 const bool sameSelectedGeometry =
                     selectedGeometry == reinterpret_cast<RE::BSTriShape*>(geometry);
-                const bool replacingSkinOnSelectedGeometry = g_snapshotBodySkin && sameSelectedGeometry;
+                const bool replacingSkinOnSelectedGeometry = Track().snapshotBodySkin && sameSelectedGeometry;
 
-                if (!g_snapshotBodySkin || (preferred && !g_snapshotBodyIsPreferred) ||
+                if (!Track().snapshotBodySkin || (preferred && !Track().snapshotBodyIsPreferred) ||
                     replacingSkinOnSelectedGeometry) {
-                    const auto oldSelectedSkin = g_snapshotBodySkin;
+                    const auto oldSelectedSkin = Track().snapshotBodySkin;
                     if (replacingSkinOnSelectedGeometry) {
                         // A Skin replacement is a new live Body Geometry generation.
                         AssignBodyBaseline(insertedIt->second, "skin-replaced-on-selected-geometry");
                         insertedIt->second.bodyGeneration = AdvanceBodyGeneration();
-                        g_bodySnapshot.publish(nullptr);
+                        Track().bodySnapshot.publish(nullptr);
                     }
 
-                    g_snapshotBodySkin = skin.get();
-                    g_snapshotBodyGeometry = geometry;
-                    g_snapshotBodyIsPreferred = preferred;
+                    Track().snapshotBodySkin = skin.get();
+                    Track().snapshotBodyGeometry = geometry;
+                    Track().snapshotBodyIsPreferred = preferred;
                     selectedBodySnapshot = true;
                     if (preferred) {
                     }
@@ -213,13 +213,13 @@
                 if (selectedBodySnapshot)
                     SetSelectedBodyGeometry(geometry);
                 if (IsBodyShape(shapeName)) {
-                    const auto selectedGeometry = g_selectedBodyGeometry.load(std::memory_order_acquire);
+                    const auto selectedGeometry = Track().selectedBodyGeometry.load(std::memory_order_acquire);
                     const bool sameSelectedGeometry = selectedGeometry == reinterpret_cast<RE::BSTriShape*>(geometry);
                     SKSE::log::info(
                         "[HCBF] new Body Geometry observed shape='{}' skin={} geometry={} selected={} sameSelectedGeometry={} selectedGeometry={} selectedSkin={}",
                         shapeName, static_cast<const void*>(skin.get()), static_cast<const void*>(geometry),
                         selectedBodySnapshot, sameSelectedGeometry,
-                        static_cast<const void*>(g_snapshotBodyGeometry), static_cast<const void*>(g_snapshotBodySkin));
+                        static_cast<const void*>(Track().snapshotBodyGeometry), static_cast<const void*>(Track().snapshotBodySkin));
                 }
                 const auto& baseline = insertedIt->second;
                 const bool watchedShape = IsWatchedShape(baseline.shapeName);
@@ -231,11 +231,11 @@
                         DumpTopologyCsv(baseline.shapeName, currentPartition.get());
                 }
                 if (selectedBodySnapshot) {
-                    g_bodySnapshot.publish(nullptr);
+                    Track().bodySnapshot.publish(nullptr);
                     PublishBodySnapshot(insertedIt->second);
                     SKSE::log::info(
                         "[HCBF] selected Body candidate shape='{}' reason='new-skin' preferred={} provisional={} skin={} geometry={} generation={} vertices={} triangles={}",
-                        baseline.shapeName, g_snapshotBodyIsPreferred, !g_initialBodyBaselineConfirmed,
+                        baseline.shapeName, Track().snapshotBodyIsPreferred, !Track().initialBodyBaselineConfirmed,
                         static_cast<const void*>(skin.get()), static_cast<const void*>(geometry),
                         baseline.bodyGeneration, baseline.baselineVertices.size(), baseline.triangles.size());
                 }
@@ -259,14 +259,14 @@
         const bool incomingBody = IsBodyShape(shapeName);
         const bool incomingPreferred = IsPrimaryBodyShape(shapeName);
         const bool trackedPreferred = IsPrimaryBodyShape(previousShapeName);
-        const bool preservePreferredAlias = state.geometry == g_snapshotBodyGeometry &&
+        const bool preservePreferredAlias = state.geometry == Track().snapshotBodyGeometry &&
             trackedPreferred && IsBodyShape(previousShapeName) && incomingBody && !incomingPreferred;
 
         if (incomingBody && g_runtimeOptions.diagnosticsEnabled) {
             SKSE::log::info(
                 "[HCBF] Body geometry observed shape='{}' previousShape='{}' skin={} geometry={} selectedSkin={} preferred={}",
                 shapeName, previousShapeName, static_cast<const void*>(skin.get()),
-                static_cast<const void*>(geometry), static_cast<const void*>(g_snapshotBodySkin), incomingPreferred);
+                static_cast<const void*>(geometry), static_cast<const void*>(Track().snapshotBodySkin), incomingPreferred);
         }
 
         if (!preservePreferredAlias) {
@@ -277,12 +277,12 @@
                 shapeName, previousShapeName, static_cast<const void*>(skin.get()));
         }
         const bool preferredUpgrade = incomingBody && incomingPreferred &&
-            (!g_snapshotBodySkin || !g_snapshotBodyIsPreferred);
+            (!Track().snapshotBodySkin || !Track().snapshotBodyIsPreferred);
         if (preferredUpgrade) {
-            const auto oldSelectedSkin = g_snapshotBodySkin;
-            g_snapshotBodySkin = skin.get();
-            g_snapshotBodyGeometry = geometry;
-            g_snapshotBodyIsPreferred = true;
+            const auto oldSelectedSkin = Track().snapshotBodySkin;
+            Track().snapshotBodySkin = skin.get();
+            Track().snapshotBodyGeometry = geometry;
+            Track().snapshotBodyIsPreferred = true;
             state.geometry = geometry;
             state.partition = currentPartition;
             state.vertices = currentVertices;
@@ -292,11 +292,11 @@
             AssignBodyBaseline(state, "preferred-upgrade");
             state.bodyGeneration = AdvanceBodyGeneration();
             SetSelectedBodyGeometry(geometry);
-            g_bodySnapshot.publish(nullptr);
+            Track().bodySnapshot.publish(nullptr);
             PublishBodySnapshot(state);
             SKSE::log::info(
                 "[HCBF] selected Body candidate shape='{}' reason='{}' provisional={} oldSkin={} newSkin={} geometry={} generation={} vertices={} triangles={}",
-                shapeName, "preferred-upgrade-new-baseline", !g_initialBodyBaselineConfirmed,
+                shapeName, "preferred-upgrade-new-baseline", !Track().initialBodyBaselineConfirmed,
                 static_cast<const void*>(oldSelectedSkin), static_cast<const void*>(skin.get()),
                 static_cast<const void*>(geometry), state.bodyGeneration,
                 state.baselineVertices.size(), state.triangles.size());
@@ -359,8 +359,8 @@
                     state.triangles.clear();
                     state.vertices = currentVertices;
                     state.partition = currentPartition;
-                    if (state.geometry == g_snapshotBodyGeometry) {
-                        g_bodySnapshot.publish(nullptr);
+                    if (state.geometry == Track().snapshotBodyGeometry) {
+                        Track().bodySnapshot.publish(nullptr);
                         SKSE::log::warn("[HCBF] selected Body topology unavailable; deformation disabled until it can be rebuilt");
                     }
                 } else if (topologyChanged || vertexCountChanged) {
@@ -374,13 +374,13 @@
                     SKSE::log::info("[HCBF] Body topology generation changed; current-surface remap required generation={} vertices={} triangles={}",
                                     state.bodyGeneration, state.vertices.size(), state.triangles.size());
                     state.vertices = currentVertices;
-                    if (state.geometry == g_snapshotBodyGeometry) {
+                    if (state.geometry == Track().snapshotBodyGeometry) {
                         PublishBodySnapshot(state);
                     }
                 } else {
                     state.triangles = currentTriangles;
                     state.vertices = currentVertices;
-                    if (vertexDataChanged && state.geometry == g_snapshotBodyGeometry)
+                    if (vertexDataChanged && state.geometry == Track().snapshotBodyGeometry)
                         PublishBodySnapshot(state);
                 }
             } else {

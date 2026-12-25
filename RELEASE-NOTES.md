@@ -1,4 +1,14 @@
-# HairCollisionBodyFollow (HCBF) v0.5.0
+# HairCollisionBodyFollow (HCBF) v0.6.0
+
+## Changes in v0.6.0
+- SMP wigs are followed too: equipment in the head, hair, long hair, circlet or ears slot. `[Hair] Wigs=0` turns it off.
+- Followers are handled like the player: female teammates near the player with a supported body, up to 4 at once. Other NPCs
+  are not touched. `[Followers] Enabled=0` turns it off, `Max` sets the number.
+- Works for followers with SMP wigs and for SMP hair baked into the face file.
+- Checked in game with 3BA: KS Hairdos SMP wigs (player and follower), a follower whose SMP wig is part of her skin, and a face
+  file made by SMP Hair Auto. Several followers at once have not been tested in game yet.
+- Physics is rebuilt for one character at a time, the player first.
+- The log shows the longest frame after each rebuild. Lines about a follower start with `<name>`.
 
 ## Changes in v0.5.0
 - Experimental BHUNP support (body shape named `BaseShape`). It was checked against the BHUNP meshes, but the author uses 3BA
@@ -26,8 +36,8 @@
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
-## Upgrading from v0.4.x
-Replace `HairCollisionBodyFollow.dll`. The new INI entry is optional; without it BHUNP support is on.
+## Upgrading from v0.4.x or v0.5.0
+Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).
@@ -41,13 +51,16 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested).
 
 ## Known limitations
-- Each body change rebuilds the player's SMP physics once, which can be a brief hitch depending on your setup.
+- Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.
 - The hair collision follows about one second after the body change.
 - FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
   not rebuilt. Not seen in testing; the FSMP 4.2.0 development source no longer has this limit.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
-- Body edits made inside RaceMenu are unverified (changing the hair there works). Only the player is handled.
+- Body edits made inside RaceMenu are unverified (changing the hair there works).
+- Followers with their own framework may not be recognised, if the game does not mark them as teammates.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 
 ## License

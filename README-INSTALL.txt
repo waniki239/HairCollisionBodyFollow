@@ -1,14 +1,17 @@
-HairCollisionBodyFollow (HCBF) v0.5.0
+HairCollisionBodyFollow (HCBF) v0.6.0
 ======================================
 
 [English]
 
 WHAT IT DOES
-HCBF makes the hair collision proxy meshes of FSMP (HDT-SMP) follow the player's 3BA body shape, so hair
-does not clip through a morphed body (RaceMenu / OBody / weight changes / armor body meshes).
-Works with SMP hair chosen in RaceMenu that has its own body collision mesh; the mesh is found automatically.
+HCBF makes the hair collision proxy meshes of FSMP (HDT-SMP) follow the 3BA body shape of the player and of
+followers, so hair does not clip through a morphed body (RaceMenu / OBody / weight changes / armor body meshes).
+Works with SMP hair chosen in RaceMenu and with SMP wigs (equipment) that have their own body collision mesh;
+the mesh is found automatically. Wigs were checked with KS Hairdos SMP.
 Checked with Hair Pack 02 / BDO, KS Hairdos SMP, the Xing / Dint999 / Fuse00 hair pack and
-Koralina's hair. Only the player is handled.
+Koralina's hair.
+Followers: female teammates near the player are handled too, with SMP wigs or with SMP hair baked into their face file.
+Other NPCs are not touched.
 
 REQUIREMENTS
 - Skyrim SE / AE with SKSE and Address Library (developed and tested on 1.6.1170; other SE / AE versions should work but
@@ -35,11 +38,14 @@ SETTINGS (HairCollisionBodyFollow.ini)
 [Mapping] RebuildOnWiderRestBody=1   default is recommended
 [BodyChange] ConfirmWithoutNotify=1   no MOD cooperation required
 [Hair] AutoDetect=1, Include=, Exclude=   the collision mesh is found automatically; names can be added or excluded
+[Hair] Wigs=1   0 = only the hair chosen in RaceMenu
 [Hair] FitToBody=1   0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
+[Followers] Enabled=1   0 = only the player
+[Followers] Max=4   how many followers are handled at once (0-20)
 [FSMP] RebuildDelayMs=400   how long (ms) the body must stay unchanged before the physics is rebuilt
 
 KNOWN LIMITS
-- Each body change rebuilds the player's SMP physics once. Depending on your setup this can be a brief hitch.
+- Each body change rebuilds that character's SMP physics once, one character at a time. Depending on your setup this can be a brief hitch.
 - The hair collision follows about one second after the body change.
 - FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair
   is not rebuilt. This has not been seen in testing.
@@ -47,7 +53,9 @@ KNOWN LIMITS
   collision points anchored far from the surface; they re-anchor when the full body returns.
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
-- Only the player's collision meshes are handled.
+- Followers count when the game marks them as the player's teammate. Followers with their own framework may not be.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
 OTHER MODS' FILES
@@ -66,10 +74,13 @@ FSMP (hdtSMP64) by DaymareOn et al. is required but not included. CommonLibSSE-N
 [日本語]
 
 機能
-FSMP（HDT-SMP）の髪のコリジョン用メッシュを、プレイヤーの 3BA ボディ形状に追従させ、
+FSMP（HDT-SMP）の髪のコリジョン用メッシュを、プレイヤーとフォロワーの 3BA ボディ形状に追従させ、
 RaceMenu / OBody / 体重変化 / 防具のボディメッシュ変更後も髪が体を貫通しないようにします。
-RaceMenu で選んだ SMP 髪のうち、体用のコリジョンを持つものに対応します。コリジョンは自動で見つけます。
-確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。対象はプレイヤーのみです。
+RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体用のコリジョンを持つものに対応します。
+コリジョンは自動で見つけます。ウィッグは KS Hairdos SMP で確認しました。
+確認済み: Hair Pack 02 / BDO、KS Hairdos SMP、Xing / Dint999 / Fuse00 の詰め合わせ、Koralina の髪。
+フォロワー: 近くにいる仲間の女性フォロワーにも対応します。SMP ウィッグの人と、SMP 髪が顔ファイルに焼き込まれた人が対象です。
+仲間でない NPC には何もしません。
 
 必要なもの
 - SKSE と Address Library を導入済みの Skyrim SE / AE（1.6.1170 で開発・確認。他の SE / AE は動く見込みですが未確認。
@@ -96,18 +107,23 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 [Mapping] RebuildOnWiderRestBody=1   既定値を推奨
 [BodyChange] ConfirmWithoutNotify=1   MOD の連携は不要
 [Hair] AutoDetect=1、Include=、Exclude=   コリジョンは自動で見つけます。形状名の追加と除外もできます
+[Hair] Wigs=1   0 = RaceMenu で選んだ髪だけを対象にする
 [Hair] FitToBody=1   0 = 厚い衣装用などにわざと大きく作ったコリジョンを、そのまま使う
+[Followers] Enabled=1   0 = プレイヤーだけを対象にする
+[Followers] Max=4   同時に対応するフォロワーの人数（0〜20）
 [FSMP] RebuildDelayMs=400   体型の変化が落ち着いてから物理を作り直すまでの時間（ミリ秒）
 
 既知の制限
-- 体型が変わるたびに、プレイヤーの SMP の物理を 1 回作り直します。環境によっては一瞬引っかかることがあります。
+- 体型が変わるたびに、そのキャラクターの SMP の物理を 1 回作り直します（1 人ずつ）。環境によっては一瞬引っかかることがあります。
 - 髪のコリジョンは、体型の変化から 1 秒ほど遅れて追従します。
 - FSMP 4.1.1 は、プレイヤーの骨格のうち最初に見つけた 1 つだけを作り直します。それが一人称用だった場合、髪は
   作り直されません（動作確認では起きていません）。
 - 体の一部だけを覆うボディメッシュ（胴体だけのキュイラスなど）に切り替わると、一部のコリジョン点が体の面から
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
-- 対象はプレイヤーのコリジョンメッシュだけです。
+- フォロワーは、ゲームが「プレイヤーの仲間」と扱っている人が対象です。独自の仕組みを持つフォロワーは対象にならない場合があります。
+- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」）である必要があります。
+- 顔ファイルに焼き込まれた髪は、座る・かがむなどのポーズに追従しない場合があります。
 - DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
   Exclude= に形状名を書く）。
 

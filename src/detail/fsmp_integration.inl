@@ -85,7 +85,7 @@
         const ULONGLONG now = GetTickCount64();
         const ULONGLONG last = g_lastInitialScanRequestTick.load(std::memory_order_relaxed);
         // The diagnostic body-change probe may ask for a shorter spacing (never longer).
-        ULONGLONG spacing = g_initialPlayerScanComplete.load(std::memory_order_acquire)
+        ULONGLONG spacing = Track().initialPlayerScanComplete.load(std::memory_order_acquire)
             ? kConfirmedScanIntervalMs : kInitialScanRetryIntervalMs;
         if (g_runtimeOptions.diagnosticsEnabled && g_runtimeOptions.bodyChangeProbeIntervalMs != 0)
             spacing = std::min<ULONGLONG>(spacing, g_runtimeOptions.bodyChangeProbeIntervalMs);

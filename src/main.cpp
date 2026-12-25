@@ -4,6 +4,7 @@
 #define NOMINMAX
 
 #include <spdlog/spdlog.h>
+#include <spdlog/pattern_formatter.h>
 #include <spdlog/sinks/basic_file_sink.h>
 
 #include <SKSE/SKSE.h>
@@ -14,6 +15,7 @@
 #include <RE/B/BSFaceGenModelExtraData.h>
 #include <RE/B/BSFaceGenNiNode.h>
 #include <RE/B/BSGeometry.h>
+#include <RE/B/BSShaderProperty.h>
 #include <RE/B/BSTriShape.h>
 #include <RE/N/NiNode.h>
 #include <RE/N/NiSkinData.h>
@@ -21,6 +23,8 @@
 #include <RE/N/NiSkinPartition.h>
 #include <RE/N/NiStringExtraData.h>
 #include <RE/P/PlayerCharacter.h>
+#include <RE/P/ProcessLists.h>
+#include <RE/A/Actor.h>
 #include <RE/B/BipedAnim.h>
 #include <RE/B/BipedObjects.h>
 #include <RE/B/BSResourceNiBinaryStream.h>
@@ -250,34 +254,15 @@ namespace {
         std::vector<std::unique_ptr<T>> retired_;
     };
 
-    std::unordered_map<RE::BSGeometry*, ShapeState> g_shapes;
+#include "detail/actor_track.inl"
 
-    RE::NiSkinInstance* g_snapshotBodySkin = nullptr;
-    RE::BSGeometry* g_snapshotBodyGeometry = nullptr;
-    std::atomic<RE::BSTriShape*> g_selectedBodyGeometry{nullptr};
-    // Owning reference (UI-task thread only) so the selected geometry cannot be
-    // freed underneath us when the player's 3D is rebuilt. The atomic above is
-    // kept only as a cheap "is a Body selected" flag / raw identity.
-    RE::NiPointer<RE::BSGeometry> g_selectedBodyGeometryRef;
     // Papyrus notifications are coalesced into UI tasks. No polling worker is used.
     std::atomic<std::uint64_t> g_papyrusBodyUpdateRequests{0};
     std::atomic_bool g_bodyUpdatePending{false};
     std::atomic_bool g_bodyUpdateTaskQueued{false};
-    bool g_snapshotBodyIsPreferred = false;
-    // The first discovered 3BA Geometry is provisional until the morph owner
-    // explicitly notifies us that its body update has completed.
-    bool g_initialBodyBaselineConfirmed = false;  // UI-task thread only
-    bool g_initialBodyCandidateLogged = false;     // UI-task thread only
-    // Timeout diagnostics for a missing HCBFNative.NotifyBodyUpdated (UI-task thread only).
-    // Never confirms automatically; only emits one WARN per load.
-    std::int64_t g_initialBodyCandidateFirstSeenNs = 0;
-    bool g_notifyBodyUpdatedTimeoutWarned = false;
     constexpr std::int64_t kNotifyBodyUpdatedTimeoutNs = 45LL * 1000000000LL;
-    std::atomic_bool g_initialBodyConfirmationPending{false};
-    std::atomic<std::uint32_t> g_playerFormId{0};
     // Initial player Body discovery is event-driven: FSMP events request a
     // throttled UI-task scan until a live 3BA candidate is confirmed by Papyrus.
-    std::atomic_bool g_initialPlayerScanComplete{false};
     std::atomic_bool g_initialPlayerScanTaskQueued{false};
     std::atomic_bool g_initialPlayerScanWorkQueued{false};
     // Minimum spacing between FSMP-triggered initial scans (ms, GetTickCount64 clock).
@@ -288,7 +273,6 @@ namespace {
     constexpr ULONGLONG kConfirmedScanIntervalMs = 250;
     std::atomic<ULONGLONG> g_lastInitialScanRequestTick{0};
     std::atomic<std::uint64_t> g_bodyGeneration{0};
-    std::atomic<std::int64_t> g_bodySnapshotPublishedAtNs{0};
     std::atomic<std::int64_t> g_lastBodyNotifyNs{0};  // time of the last HCBFNative.NotifyBodyUpdated
 
     std::int64_t SteadyNowNs() noexcept
@@ -302,8 +286,6 @@ namespace {
         return g_bodyGeneration.fetch_add(1, std::memory_order_relaxed) + 1;
     }
 
-    std::atomic<std::uint64_t> g_bodySnapshotRevision{0};
-    SnapshotStore<BodyDeformationSnapshot> g_bodySnapshot;
     // The reset epoch invalidates captures and mapping workers from an earlier
     // player-3D / save-game lifetime. The lifecycle mutex serializes reset with
     // publication by the background mapping worker.
@@ -333,6 +315,10 @@ namespace {
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
+        // [Followers] see followers.inl.
+        bool followFollowers{true};
+        std::uint32_t maxFollowers{4};
+        bool followWigs{true};  // also look at worn equipment in the hair slots
         std::vector<std::string> includedHairShapes;
         std::vector<std::string> excludedHairShapes;
     };
@@ -587,7 +573,7 @@ namespace {
         // Do not expose the first Body candidate until the morph owner confirms
         // that initial body construction has completed. The original baseline
         // is retained so the first morph is not silently absorbed.
-        if (!g_initialBodyBaselineConfirmed)
+        if (!Track().initialBodyBaselineConfirmed)
             return;
         if (state.baselineVertices.empty() || state.baselineVertices.size() != state.vertices.size() ||
             state.triangles.empty()) {
@@ -595,9 +581,9 @@ namespace {
         }
         auto snapshot = std::make_unique<BodyDeformationSnapshot>();
         snapshot->generation = state.bodyGeneration;
-        snapshot->revision = g_bodySnapshotRevision.fetch_add(1, std::memory_order_acq_rel) + 1;
+        snapshot->revision = Track().bodySnapshotRevision.fetch_add(1, std::memory_order_acq_rel) + 1;
         snapshot->trackingEpoch = g_bodyTrackingEpoch.load(std::memory_order_acquire);
-        snapshot->ownerFormId = g_playerFormId.load(std::memory_order_acquire);
+        snapshot->ownerFormId = Track().formId.load(std::memory_order_acquire);
         snapshot->baseline = state.baselineVertices;
         snapshot->baselineIsRest = state.baselineIsRest;
         snapshot->positions = state.vertices;
@@ -641,8 +627,8 @@ namespace {
                 sum / magnitudes.size(), percentile(0.50), percentile(0.95),
                 maximum, over01, over05, over1, over2, over5);
         }
-        g_bodySnapshot.publish(std::move(snapshot));
-        g_bodySnapshotPublishedAtNs.store(SteadyNowNs(), std::memory_order_release);
+        Track().bodySnapshot.publish(std::move(snapshot));
+        Track().bodySnapshotPublishedAtNs.store(SteadyNowNs(), std::memory_order_release);
     }
 
     // Fits are kept, because the game rebuilds the head several times after a load. Rebuild worker only: one at a time.
@@ -903,6 +889,19 @@ namespace {
 
 #include "detail/diagnostics.inl"
 
+    class ActorNameFlag : public spdlog::custom_flag_formatter {
+    public:
+        void format(const spdlog::details::log_msg&, const std::tm&, spdlog::memory_buf_t& dest) override
+        {
+            const auto& name = Track().logName;  // set once, before the track is used
+            dest.append(name.data(), name.data() + name.size());
+        }
+        std::unique_ptr<custom_flag_formatter> clone() const override
+        {
+            return spdlog::details::make_unique<ActorNameFlag>();
+        }
+    };
+
     bool InitializeLogging()
     {
         try {
@@ -916,6 +915,10 @@ namespace {
             const auto file = *directory / "HairCollisionBodyFollow.log";
             auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string(), true);
             g_logger = std::make_shared<spdlog::logger>("HairCollisionBodyFollow", std::move(sink));
+            // spdlog's default pattern plus the follower's name (%*). Nothing is added for the player.
+            auto formatter = std::make_unique<spdlog::pattern_formatter>();
+            formatter->add_flag<ActorNameFlag>('*').set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%n] [%l] [%s:%#] %*%v");
+            g_logger->set_formatter(std::move(formatter));
             g_logger->set_level(spdlog::level::trace);
             // Flush every INFO-or-higher line as it is written. Skyrim's quit
             // path can end the process without running the atexit flush
@@ -1211,6 +1214,8 @@ namespace {
 #include "detail/hair_detect.inl"
 
 #include "detail/body_lifecycle.inl"
+
+#include "detail/followers.inl"
 
     void OnSKSEMessage(SKSE::MessagingInterface::Message* message)
     {
