@@ -471,11 +471,26 @@
         std::int64_t requestedNs_;
     };
 
+    // The game crashes when a plugin calls a global function that its script does not have, e.g. when an old DynamicHDT.pex
+    // overwrites FSMP's. This is the lookup DispatchStaticCall does first anyway, so it costs nothing extra.
+    bool HasResetPhysics(RE::BSScript::Internal::VirtualMachine& vm)
+    {
+        RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> type;
+        if (!vm.GetScriptObjectType1("DynamicHDT", type) || !type || !type->IsLinkedValid())
+            return false;
+        const auto* functions = type->GetGlobalFuncIter();
+        for (std::uint32_t i = 0; i < type->GetNumGlobalFuncs(); ++i) {
+            if (functions[i].func && functions[i].func->GetName() == "ResetPhysics")
+                return true;
+        }
+        return false;
+    }
+
     bool RequestPhysicsRebuild()
     {
         auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
         RE::Actor* actor = CurrentActor();
-        if (!vm || !actor)
+        if (!vm || !actor || !HasResetPhysics(*vm))
             return false;
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
         const auto now = SteadyNowNs();
@@ -558,7 +573,7 @@
         if (TryPhysicsRebuild())
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested after a retry");
         else if (Track().rebuildRequestFailures == kRebuildFastRetries)
-            SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics cannot be called (retrying every 10 s); the hair collision keeps its old shape until then. Is Scripts\\DynamicHDT.pex of FSMP installed?");
+            SKSE::log::error("[HCBF][REBUILD] DynamicHDT.ResetPhysics cannot be called (retrying every 10 s); the hair collision keeps its old shape until then. Scripts\\DynamicHDT.pex is missing, or an old one overwrites the one of FSMP 4.1.1 or later.");
     }
 
     void VerifyRebuildTargets()

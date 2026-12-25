@@ -17,7 +17,7 @@
             return {};
         if (Track().rebuildRequestFailed)
             return Track().rebuildRequestFailures < kRebuildFastRetries ? std::string() :
-                "NOT WORKING: FSMP's Papyrus function DynamicHDT.ResetPhysics cannot be called. Install FSMP with its Scripts folder.";
+                "NOT WORKING: FSMP's Papyrus function DynamicHDT.ResetPhysics cannot be called. Scripts\\DynamicHDT.pex is missing, or another MOD overwrites it with an old one. Install FSMP with its Scripts folder.";
 
         if (const auto since = Track().rebuildWaitingSinceNs.load(std::memory_order_acquire); since != 0)
             return SteadyNowNs() - since < kStatusStableNs ? std::string() :
