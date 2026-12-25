@@ -13,9 +13,12 @@
         RE::NiPointer<RE::NiSkinInstance> skin;
         RE::NiPointer<RE::NiSkinPartition> authored;  // as loaded; possibly shared with other actors
         RE::NiPointer<RE::NiSkinPartition> deformed;  // private copy, created on the first write
-        std::shared_ptr<const FsmpBaselineCapture> capture;  // authored positions
+        std::shared_ptr<const FsmpBaselineCapture> capture;  // authored positions, in Body coordinates
         std::vector<Vec3> written;                           // positions the mesh holds now
         std::uint64_t appliedRevision{0};
+        // Set when the mesh is authored in other coordinates than the Body. `written` stays in the mesh's own coordinates,
+        // `capture` and every mapping are in the Body's.
+        std::optional<RE::NiTransform> meshToBody;
         const void* dynamicData{};  // BSDynamicTriShape position buffer; null for a plain BSTriShape
         bool verifyPending{false};  // set after a write, until one later check has seen the data unchanged
         std::uint32_t reverts{0};

@@ -98,6 +98,7 @@
         std::vector<std::string> types;
         std::vector<std::string> strings;
         std::vector<NifBlock> blocks;
+        std::uint32_t stream = 0;  // 100: Skyrim SE, 83: Skyrim LE (still loaded by SE; other mesh blocks, same header)
 
         bool HasString(std::int32_t index) const noexcept
         {
@@ -122,10 +123,11 @@
         reader.Skip(4);                        // user version
         const auto blockCount = reader.Read<std::uint32_t>();
         const auto userVersion2 = reader.Read<std::uint32_t>();
-        if (!reader.ok() || userVersion2 != 100 || blockCount == 0 || blockCount > 100000) {
+        if (!reader.ok() || (userVersion2 != 100 && userVersion2 != 83) || blockCount == 0 || blockCount > 100000) {
             error = "unsupported NIF stream version or block count";
             return false;
         }
+        out.stream = userVersion2;
         for (int i = 0; i < 3; ++i) {          // author, process script, export script
             const auto length = reader.Read<std::uint8_t>();
             reader.Skip(length);
@@ -186,7 +188,8 @@
                 if (reader.ok() && header.HasString(name) && header.HasString(value) &&
                     header.strings[static_cast<std::size_t>(name)] == "HDT Skinned Mesh Physics Object")
                     out.xmlPaths.push_back(header.strings[static_cast<std::size_t>(value)]);
-            } else if (block.type == "BSTriShape" || block.type == "BSDynamicTriShape" || block.type == "BSSubIndexTriShape") {
+            } else if (block.type == "BSTriShape" || block.type == "BSDynamicTriShape" || block.type == "BSSubIndexTriShape" ||
+                       block.type == "NiTriShape") {
                 const auto name = reader.Read<std::int32_t>();
                 if (reader.ok() && header.HasString(name))
                     out.shapes.push_back(header.strings[static_cast<std::size_t>(name)]);
@@ -208,6 +211,10 @@
         NifHeader header;
         if (!ParseNifHeader(data, size, header, error))
             return false;
+        if (header.stream != 100) {
+            error = "Skyrim LE mesh format";
+            return false;
+        }
         const auto& strings = header.strings;
         const auto& blocks = header.blocks;
 

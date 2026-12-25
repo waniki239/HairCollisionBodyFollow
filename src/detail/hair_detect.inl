@@ -196,6 +196,26 @@
         return out;
     }
 
+    std::string FaceGenPath(RE::Actor* actor)
+    {
+        const RE::TESNPC* npc = actor->GetActorBase();
+        if (const auto* root = npc ? npc->GetRootFaceNPC() : nullptr)
+            npc = root;
+        const auto* file = npc ? npc->GetFile(0) : nullptr;
+        if (!file)
+            return {};
+        return LowerCase(std::format("meshes\\actors\\character\\facegendata\\facegeom\\{}\\{:08x}.nif",
+                                     file->GetFilename(), npc->GetLocalFormID()));
+    }
+
+    // KS Hairdos SMP, and SMP Hair Auto with a prefix ("SMPA_VirtualHairCollision_2"). Its male and UBE variants do not fit
+    // the supported bodies.
+    bool IsKsCollisionName(std::string_view name)
+    {
+        return name.find("VirtualHairCollision") != std::string_view::npos && name.find("CollisionMale") == std::string_view::npos &&
+               name.find("CollisionUBE") == std::string_view::npos;
+    }
+
     std::vector<HairSource> PlayerHairSources(RE::Actor* player)
     {
         auto sources = PlayerWigs(player);
@@ -203,6 +223,12 @@
         face.shapes = PlayerFaceShapes(player);
         face.xmlPaths = HairXmlPaths(face.shapes);
         face.xmlKey = HairXmlKey(face.xmlPaths);
+        // The baked face file of an NPC names its XML at the file's root, which the game does not keep.
+        if (face.xmlPaths.empty() && !IsPlayerTrack()) {
+            for (const auto& xml : WornModelInfo(FaceGenPath(player)).xmlPaths)
+                face.xmlPaths.push_back(NormalizeXmlPath(xml));
+            face.xmlKey = HairXmlKey(face.xmlPaths);
+        }
         sources.insert(sources.begin(), std::move(face));
         return sources;
     }
@@ -266,7 +292,7 @@
                 const std::string name = OriginalShapeName(source, geometry);
                 if (name.empty() || IsExcludedHairShape(name) || std::find(out.begin(), out.end(), geometry) != out.end())
                     continue;
-                bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || name.starts_with("VirtualHairCollision");
+                bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || IsKsCollisionName(name);
                 if (!use && g_runtimeOptions.autoDetectHair) {
                     if (const auto* skin = SkinWithPartition(geometry)) {
                         const auto it = Track().hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
@@ -373,7 +399,7 @@
             for (auto* geometry : source.shapes) {
                 const std::string name = OriginalShapeName(source, geometry);
                 auto* skin = SkinWithPartition(geometry);
-                if (name.empty() || !skin || IsListedHairCollisionShape(name) || name.starts_with("VirtualHairCollision") ||
+                if (name.empty() || !skin || IsListedHairCollisionShape(name) || IsKsCollisionName(name) ||
                     IsExcludedHairShape(name) || ContainsName(g_runtimeOptions.includedHairShapes, name))
                     continue;
                 const auto key = HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount);
@@ -387,14 +413,17 @@
                 std::uint32_t bodyBones = 0;
                 for (std::uint32_t i = 0; i < boneCount; ++i)
                     bodyBones += skin->bones[i] && IsBodyBone(skin->bones[i]->name.c_str());
-                if (bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount)
+                // Baking a face can reduce a collision mesh to the bones of the face file (upper spine and head). The XML and
+                // distance tests decide then.
+                const bool baked = !source.wig && !IsPlayerTrack() && !source.xmlPaths.empty();
+                if (baked ? bodyBones == 0 : bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount)
                     continue;
 
                 if (!xmlRead) {
                     xmlFound = ReadHairXmlShapes(source.xmlPaths, xmlNames);
                     xmlRead = true;
                 }
-                if (source.wig && !xmlFound)
+                if ((source.wig || baked) && !xmlFound)
                     continue;  // a helmet or hood without physics
                 if (xmlFound && !ContainsName(xmlNames, name)) {
                     SKSE::log::info("[HCBF][DETECT] shape='{}' bodyBones={}/{} is no per-triangle-shape in the hair XML, ignored",
@@ -431,6 +460,8 @@
                     std::string restPath;
                     if (source.wig && ReadWigRest(source, geometry, positions.size(), triangles, rest, restPath))
                         positions = std::move(rest);
+                    if (const auto transform = MeshToBodyTransform(*skin))
+                        TransformPositions(*transform, positions);
                 }
                 const auto step = std::max<std::size_t>(1, positions.size() / kDetectSamples);
                 for (std::size_t i = 0; i < positions.size(); i += step)

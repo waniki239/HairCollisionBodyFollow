@@ -161,6 +161,45 @@
         return true;
     }
 
+    void TransformPositions(const RE::NiTransform& transform, std::vector<Vec3>& positions)
+    {
+        for (auto& p : positions) {
+            const auto q = transform * RE::NiPoint3{p.x, p.y, p.z};
+            p = {q.x, q.y, q.z};
+        }
+    }
+
+    // A mesh baked into an NPC's face can be authored relative to the head. Both skins say where their mesh lies in the
+    // space of a bone, so a bone they share gives the way from one to the other. Empty when they already agree, which is
+    // the case for all hair and wigs known so far.
+    std::optional<RE::NiTransform> MeshToBodyTransform(RE::NiSkinInstance& skin)
+    {
+        const auto& bodyGeometry = Track().selectedBodyGeometryRef;
+        const auto bodySkin = bodyGeometry ? bodyGeometry->GetGeometryRuntimeData().skinInstance : nullptr;
+        if (!bodySkin || !bodySkin->skinData || !bodySkin->bones || !skin.skinData || !skin.bones)
+            return std::nullopt;
+        const auto count = skin.skinData->GetBoneCount();
+        const auto bodyCount = bodySkin->skinData->GetBoneCount();
+        for (std::uint32_t i = 0; i < count; ++i) {
+            if (!skin.bones[i])
+                continue;
+            for (std::uint32_t j = 0; j < bodyCount; ++j) {
+                if (!bodySkin->bones[j] || bodySkin->bones[j]->name != skin.bones[i]->name)
+                    continue;
+                const auto transform = bodySkin->skinData->GetBoneDataSkinToBone(j).Invert() * skin.skinData->GetBoneDataSkinToBone(i);
+                const auto& t = transform.translate;
+                const auto& r = transform.rotate.entry;
+                const float turned = 3.0f - (r[0][0] + r[1][1] + r[2][2]);
+                if (!std::isfinite(t.x + t.y + t.z + turned + transform.scale))
+                    return std::nullopt;
+                if (t.x * t.x + t.y * t.y + t.z * t.z < 1.0f && turned < 0.001f && std::abs(transform.scale - 1.0f) < 0.01f)
+                    return std::nullopt;
+                return transform;
+            }
+        }
+        return std::nullopt;
+    }
+
     // Puts the authored mesh back unless somebody else has replaced it meanwhile.
     void RestoreRebuildTarget(RebuildTarget& target)
     {
@@ -169,7 +208,9 @@
             RebuildMeshLock lock(target.geometry.get(), *target.skin);
             if (target.capture && RebuildDynamicData(target.geometry.get()) == target.dynamicData) {
                 auto* raw = RebuildPositionBuffer(target.geometry.get(), target.authored.get(), stride);
-                const auto& positions = target.capture->positions;
+                auto positions = target.capture->positions;
+                if (target.meshToBody)
+                    TransformPositions(target.meshToBody->Invert(), positions);
                 if (raw && target.appliedRevision != 0 && positions.size() == target.authored->vertexCount) {
                     for (std::size_t i = 0; i < positions.size(); ++i)
                         std::memcpy(raw + i * stride, &positions[i], sizeof(float) * 3);
@@ -300,6 +341,12 @@
                     SKSE::log::warn("[HCBF][WIG] name='{}': its file has no matching mesh; using the worn mesh as it is", name);
                 capture->positions = positions;
             }
+            target.meshToBody = MeshToBodyTransform(*skin);
+            if (target.meshToBody) {
+                const auto& t = target.meshToBody->translate;
+                TransformPositions(*target.meshToBody, capture->positions);
+                SKSE::log::info("[HCBF][REBUILD] name='{}' uses its own coordinates; offset to the Body ({:.2f}, {:.2f}, {:.2f})", name, t.x, t.y, t.z);
+            }
             capture->triangles = std::move(triangles);
             target.written = std::move(positions);
             target.capture = std::move(capture);
@@ -425,6 +472,8 @@
             if (!result.mapping || result.positions.size() != it->written.size())
                 continue;  // mapping failed (already logged); retried with the next Body revision
             Track().rebuildMappings[result.mapping->bodyName] = result.mapping;
+            if (it->meshToBody)
+                TransformPositions(it->meshToBody->Invert(), result.positions);
 
             float maxSquared = 0.0f;
             for (std::size_t i = 0; i < result.positions.size(); ++i)
