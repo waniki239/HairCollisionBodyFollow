@@ -6,7 +6,7 @@
   are not touched. `[Followers] Enabled=0` turns it off, `Max` sets the number.
 - Works for followers with SMP wigs and for SMP hair baked into the face file.
 - Checked in game with 3BA: KS Hairdos SMP wigs (player and follower), a follower whose SMP wig is part of her skin, and a face
-  file made by SMP Hair Auto.
+  file made by SMP Hair Auto. Several followers at once have not been tested in game yet.
 - Physics is rebuilt for one character at a time, the player first.
 - The log shows the longest frame after each rebuild. Lines about a follower start with `<name>`.
 
