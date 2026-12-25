@@ -93,6 +93,11 @@
         std::uint32_t rebuildRequestFailures = 0;
         std::int64_t rebuildLastRequestNs = 0;
         std::atomic_bool rebuildJobActive{false};
+
+        // Status line (status_log.inl)
+        std::string statusCandidate;
+        std::string statusLogged;
+        std::int64_t statusSinceNs = 0;
     };
 
     const std::shared_ptr<ActorTrack> g_playerTrack = std::make_shared<ActorTrack>();
