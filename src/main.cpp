@@ -57,6 +57,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "RE/O/ObjectTypeInfo.h"
+
 #include <cstring>
 #include <exception>
 #include <format>
