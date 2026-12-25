@@ -19,6 +19,10 @@
             return Track().rebuildRequestFailures < kRebuildFastRetries ? std::string() :
                 "NOT WORKING: FSMP's Papyrus function DynamicHDT.ResetPhysics cannot be called. Install FSMP with its Scripts folder.";
 
+        if (const auto since = Track().rebuildWaitingSinceNs.load(std::memory_order_acquire); since != 0)
+            return SteadyNowNs() - since < kStatusStableNs ? std::string() :
+                "WAITING: Papyrus is busy (too many scripts) and has not run the physics rebuild yet. The console command \"smp reset\" applies the change at once.";
+
         if (Track().rebuildTargets.empty()) {
             if (Track().hairDetectJobActive.load(std::memory_order_acquire))
                 return {};

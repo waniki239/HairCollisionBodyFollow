@@ -179,6 +179,7 @@
         ResetRebuildTargets();
         Track().lastScanNs = 0;
         Track().emptyScans = 0;
+        Track().rebuildWaitingSinceNs.store(0, std::memory_order_release);
         Track().statusCandidate.clear();
         Track().statusLogged.clear();
         Track().statusSinceNs = 0;

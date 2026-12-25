@@ -437,6 +437,40 @@
         return true;
     }
 
+    // Papyrus runs the request when it gets to it, which can take long in a script-heavy game. Called on a VM thread after
+    // DynamicHDT.ResetPhysics has returned; FSMP does the rebuild on the next frame. Only measures and logs.
+    constexpr std::int64_t kSlowPapyrusNs = 2'000'000'000;
+
+    class RebuildRequestDone final : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        RebuildRequestDone(std::shared_ptr<ActorTrack> track, std::int64_t requestedNs) :
+            track_(std::move(track)), requestedNs_(requestedNs)
+        {}
+
+        void operator()(RE::BSScript::Variable) override
+        {
+            try {
+                TrackScope scope(track_, TrackScope::Use::kNameOnly);
+                auto expected = requestedNs_;
+                track_->rebuildWaitingSinceNs.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
+                const auto waitedNs = SteadyNowNs() - requestedNs_;
+                if (waitedNs >= kSlowPapyrusNs)
+                    SKSE::log::warn("[HCBF][TIMING] Papyrus was busy: it ran the rebuild request only after {:.1f} s (time in menus included)", waitedNs / 1.0e9);
+                else
+                    SKSE::log::info("[HCBF][TIMING] Papyrus ran the rebuild request after {:.0f} ms", waitedNs / 1.0e6);
+            } catch (...) {
+                // Logging only.
+            }
+        }
+
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+    private:
+        std::shared_ptr<ActorTrack> track_;
+        std::int64_t requestedNs_;
+    };
+
     bool RequestPhysicsRebuild()
     {
         auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
@@ -444,8 +478,13 @@
         if (!vm || !actor)
             return false;
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
-        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-        return vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback);
+        const auto now = SteadyNowNs();
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback(new RebuildRequestDone(CurrentTrackRef(), now));
+        Track().rebuildWaitingSinceNs.store(now, std::memory_order_release);
+        if (vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback))
+            return true;
+        Track().rebuildWaitingSinceNs.store(0, std::memory_order_release);
+        return false;
     }
 
     bool TryPhysicsRebuild()
