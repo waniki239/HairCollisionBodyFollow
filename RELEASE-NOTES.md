@@ -59,6 +59,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
 - Followers with their own framework may not be recognised, if the game does not mark them as teammates.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 

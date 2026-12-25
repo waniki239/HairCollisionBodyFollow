@@ -54,6 +54,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Followers count when the game marks them as the player's teammate. Followers with their own framework may not be.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
@@ -121,6 +122,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - フォロワーは、ゲームが「プレイヤーの仲間」と扱っている人が対象です。独自の仕組みを持つフォロワーは対象にならない場合があります。
+- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」）である必要があります。
 - 顔ファイルに焼き込まれた髪は、座る・かがむなどのポーズに追従しない場合があります。
 - DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
   Exclude= に形状名を書く）。

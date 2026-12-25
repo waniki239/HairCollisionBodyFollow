@@ -73,6 +73,7 @@ Lines about a follower start with `<name>`.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
 - Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
