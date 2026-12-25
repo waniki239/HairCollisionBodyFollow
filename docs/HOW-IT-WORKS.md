@@ -1,12 +1,12 @@
 # How HCBF works
 
 1. **Notice a body change.** FSMP's `PreStepEvent` is used only as a heartbeat. At most every 250 ms HCBF compares the
-   identity of the player's 3BA mesh data. Nothing is copied while it is unchanged.
+   identity of the 3BA mesh data of the player and of each follower. Nothing is copied while it is unchanged.
 2. **Map the collision to the body.** Each collision vertex is tied once to the closest point of the unmorphed 3BA
    body (triangle + barycentric weights + offset). This runs on a worker thread.
 3. **Move the vertices.** New position = current body surface point + stored offset. The result is written to the
    player's own mesh. A plain `BSTriShape` can share its vertices with NPCs, so HCBF makes a private copy first.
-4. **Ask FSMP to read it.** `DynamicHDT.ResetPhysics(player, false)` rebuilds the player's physics from the mesh and
+4. **Ask FSMP to read it.** `DynamicHDT.ResetPhysics(actor, false)` rebuilds that character's physics from the mesh and
    keeps the current bone poses.
 
 ## Finding the collision mesh
@@ -32,6 +32,22 @@ in slot 41. The same three tests apply; in addition the XML must exist and the s
 so that hoods and helmets are left alone.
 RaceMenu can morph a wig's collision mesh itself when the wig has a `.tri`, but FSMP does not read the mesh again. HCBF takes the
 unmorphed positions from the wig's NIF, so the morph is not applied twice, and requests the rebuild.
+
+## Followers
+
+Everything HCBF remembers belongs to one character (`actor_track.inl`), so the steps above are the same for the player and for
+followers. Once a second HCBF looks for living female teammates within 4096 units (`followers.inl`). The player always comes
+first, and a follower's rebuild waits at least one second after the previous one.
+
+SMP hair can also be baked into an NPC's face file. Two things differ from hair chosen in RaceMenu:
+- The XML is named at the root of the face file, so HCBF reads that file (Skyrim SE or LE format).
+- The collision mesh can be authored relative to the head and hang on the upper spine only. A bone that it shares with the body
+  tells the way between the two coordinate systems; the result is written back in the mesh's own. Because of that single bone the
+  mesh does not follow poses, only the body shape.
+
+| Baked mesh | Offset to the body | Median distance after conversion |
+|---|---|---|
+| `SMPA_VirtualHairCollision_2` (SMP Hair Auto) | (0, -1.55, 120.34) | 0.0002 |
 
 ## Fitting a mesh built for another body shape
 

@@ -1,13 +1,15 @@
 # HairCollisionBodyFollow (HCBF)
 
 An SKSE plugin that makes the hair-collision meshes of [FSMP](https://github.com/DaymareOn/hdtSMP64) follow the
-player's **3BA body**, so hair keeps colliding with the body after weight changes, OBody presets or body-mesh swaps.
+**3BA body** of the player and of followers, so hair keeps colliding with the body after weight changes, OBody presets or body-mesh swaps.
 It works with **official FSMP**; no modified FSMP and no MOD cooperation is needed.
 
 **Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204649) or
 [GitHub Releases](https://github.com/waniki239/HairCollisionBodyFollow/releases)
 
-- Handles the SMP hair chosen in RaceMenu and SMP wigs (equipment), player only. The hair's body collision mesh is found automatically.
+- Player: the SMP hair chosen in RaceMenu and SMP wigs (equipment).
+- Followers: female teammates near the player, with SMP wigs or with SMP hair baked into their face file. Other NPCs are not touched.
+- The hair's body collision mesh is found automatically.
   Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
   hair pack and Koralina's hair. Wigs were checked with KS Hairdos SMP.
 - Works only when the body changes. There is no per-frame vertex processing.
@@ -28,8 +30,8 @@ If you used HCBF v0.2.x, you no longer need its special FSMP build; see `RELEASE
 
 ## How it works
 
-When the body shape changes, HCBF moves the vertices of the player's hair-collision mesh in memory and calls FSMP's
-public function `DynamicHDT.ResetPhysics`, which makes FSMP read the mesh again and rebuild the player's physics once.
+When the body shape of the player or a follower changes, HCBF moves the vertices of that character's hair-collision mesh in memory and calls FSMP's
+public function `DynamicHDT.ResetPhysics`, which makes FSMP read the mesh again and rebuild that character's physics once.
 More: `docs/HOW-IT-WORKS.md`.
 
 ## Configuration
@@ -52,20 +54,26 @@ FitToBody=1                ; 0 = keep a collision mesh that was made larger on p
 Wigs=1                     ; 0 = only the hair chosen in RaceMenu
 Include=                   ; extra collision shape names, separated by commas
 Exclude=                   ; shape names HCBF must not touch
+[Followers]
+Enabled=1                  ; 0 = only the player
+Max=4                      ; followers handled at once (0-20)
 [FSMP]
 RebuildDelayMs=400         ; how long the body must stay unchanged before the one rebuild
 ```
 
 Log: `HairCollisionBodyFollow.log`. Lines with `[HCBF][DETECT]` show which shapes were examined and why.
+Lines about a follower start with `<name>`.
 
 ## Known limitations
 
-- Each body change rebuilds the player's SMP physics once. Depending on your setup this can be a brief hitch.
+- Each body change rebuilds that character's SMP physics once, one character at a time. Depending on your setup this can be a brief hitch.
 - The hair collision follows about one second after the body change.
 - FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
   not rebuilt. This has not been seen in testing, and the FSMP 4.2.0 development source no longer has this limit.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
+- Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
+- Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
