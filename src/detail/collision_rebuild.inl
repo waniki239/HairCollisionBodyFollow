@@ -178,13 +178,16 @@
         const auto bodySkin = bodyGeometry ? bodyGeometry->GetGeometryRuntimeData().skinInstance : nullptr;
         if (!bodySkin || !bodySkin->skinData || !bodySkin->bones || !skin.skinData || !skin.bones)
             return std::nullopt;
+        const LiveNodes live(CurrentActor());
         const auto count = skin.skinData->GetBoneCount();
         const auto bodyCount = bodySkin->skinData->GetBoneCount();
         for (std::uint32_t i = 0; i < count; ++i) {
-            if (!skin.bones[i])
+            const auto* bone = live.Bone(skin, i);
+            if (!bone)
                 continue;
             for (std::uint32_t j = 0; j < bodyCount; ++j) {
-                if (!bodySkin->bones[j] || bodySkin->bones[j]->name != skin.bones[i]->name)
+                const auto* bodyBone = live.Bone(*bodySkin, j);
+                if (!bodyBone || bodyBone->name != bone->name)
                     continue;
                 const auto transform = bodySkin->skinData->GetBoneDataSkinToBone(j).Invert() * skin.skinData->GetBoneDataSkinToBone(i);
                 const auto& t = transform.translate;

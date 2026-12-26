@@ -410,14 +410,20 @@
                 auto& detection = Track().hairDetections[key];
                 detection = {HairVerdict::kRejected, bodyVertices};
                 const auto boneCount = skin->skinData->GetBoneCount();
-                std::uint32_t bodyBones = 0;
-                for (std::uint32_t i = 0; i < boneCount; ++i)
-                    bodyBones += skin->bones[i] && IsBodyBone(skin->bones[i]->name.c_str());
+                std::uint32_t bodyBones = 0, goneBones = 0;
+                const LiveNodes live(player);
+                for (std::uint32_t i = 0; i < boneCount; ++i) {
+                    goneBones += skin->bones[i] && !live.Bone(*skin, i);
+                    bodyBones += IsBodyBone(live.BoneName(*skin, i));
+                }
                 // Baking a face can reduce a collision mesh to the bones of the face file (upper spine and head). The XML and
                 // distance tests decide then.
                 const bool baked = !source.wig && !IsPlayerTrack() && !source.xmlPaths.empty();
-                if (baked ? bodyBones == 0 : bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount)
+                if (baked ? bodyBones == 0 : bodyBones < kDetectMinBones || bodyBones < kDetectBoneShare * boneCount) {
+                    if (goneBones != 0)
+                        Track().hairDetections.erase(key);  // the 3D is being rebuilt: judge it again later
                     continue;
+                }
 
                 if (!xmlRead) {
                     xmlFound = ReadHairXmlShapes(source.xmlPaths, xmlNames);
