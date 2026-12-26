@@ -180,6 +180,12 @@
         Track().lastScanNs = 0;
         Track().emptyScans = 0;
         Track().rebuildWaitingSinceNs.store(0, std::memory_order_release);
+        {
+            std::lock_guard lock(Track().rebuildCheckMutex);
+            Track().objectsBeforeRebuild.clear();
+            Track().rebuildRanNs = 0;
+        }
+        Track().fullResetPending = false;
         Track().statusCandidate.clear();
         Track().statusLogged.clear();
         Track().statusSinceNs = 0;

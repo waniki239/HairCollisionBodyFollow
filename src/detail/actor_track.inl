@@ -96,6 +96,12 @@
         // When the newest rebuild request was handed to Papyrus; 0 once Papyrus has run it. Cleared on a VM thread.
         std::atomic<std::int64_t> rebuildWaitingSinceNs{0};
 
+        // Player only: did FSMP really rebuild? The objects FSMP simulated when Papyrus had run the request, see CheckRebuildHappened.
+        std::mutex rebuildCheckMutex;
+        std::vector<const void*> objectsBeforeRebuild;
+        std::int64_t rebuildRanNs = 0;  // guarded by rebuildCheckMutex; 0 = nothing to check
+        bool fullResetPending = false;
+
         // Status line (status_log.inl)
         std::string statusCandidate;
         std::string statusLogged;

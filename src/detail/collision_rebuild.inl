@@ -69,13 +69,43 @@
         g_stepWindowEndNs.store(0, std::memory_order_release);
     }
 
+    // Addresses of everything FSMP simulates, copied before each step. Only compared, never dereferenced.
+    std::mutex g_fsmpObjectsMutex;
+    std::vector<const void*> g_fsmpObjects;
+
+    void CopyFsmpObjects(const hdt::PreStepEvent& event)
+    {
+        // Layout of Bullet 3.24's btAlignedObjectArray, which FSMP's Plugin API 2.x hands out.
+        struct ArrayLayout {
+            std::uint8_t allocator;
+            std::int32_t size;
+            std::int32_t capacity;
+            const void* const* data;
+        };
+        static_assert(offsetof(ArrayLayout, size) == 4 && offsetof(ArrayLayout, data) == 16);
+        const auto& array = reinterpret_cast<const ArrayLayout&>(event.objects);
+        std::lock_guard lock(g_fsmpObjectsMutex);
+        if (array.size > 0 && array.size <= array.capacity && array.data)
+            g_fsmpObjects.assign(array.data, array.data + array.size);
+        else
+            g_fsmpObjects.clear();
+    }
+
+    std::vector<const void*> CurrentFsmpObjects()
+    {
+        std::lock_guard lock(g_fsmpObjectsMutex);
+        return g_fsmpObjects;
+    }
+
     class RebuildHeartbeatListener final : public hdt::IPreStepListener
     {
     public:
         RE::BSEventNotifyControl ProcessEvent(
-            const hdt::PreStepEvent*, RE::BSTEventSource<hdt::PreStepEvent>*) override
+            const hdt::PreStepEvent* event, RE::BSTEventSource<hdt::PreStepEvent>*) override
         {
             MeasureStep();
+            if (event && g_checkPlayerRebuild.load(std::memory_order_acquire))
+                CopyFsmpObjects(*event);
             NotifyInitialPlayerScanNeeded();  // throttled, non-blocking
             return RE::BSEventNotifyControl::kContinue;
         }
@@ -453,7 +483,12 @@
             try {
                 TrackScope scope(track_, TrackScope::Use::kNameOnly);
                 auto expected = requestedNs_;
-                track_->rebuildWaitingSinceNs.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
+                const bool newest = track_->rebuildWaitingSinceNs.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
+                if (newest && IsPlayerTrack() && g_checkPlayerRebuild.load(std::memory_order_acquire)) {
+                    // FSMP's own task may already have run by now, so the objects to compare with were copied before the request.
+                    std::lock_guard lock(track_->rebuildCheckMutex);
+                    track_->rebuildRanNs = SteadyNowNs();
+                }
                 const auto waitedNs = SteadyNowNs() - requestedNs_;
                 if (waitedNs >= kSlowPapyrusNs)
                     SKSE::log::warn("[HCBF][TIMING] Papyrus was busy: it ran the rebuild request only after {:.1f} s (time in menus included)", waitedNs / 1.0e9);
@@ -495,6 +530,12 @@
         auto* args = RE::MakeFunctionArguments(std::move(actor), false);
         const auto now = SteadyNowNs();
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback(new RebuildRequestDone(CurrentTrackRef(), now));
+        if (IsPlayerTrack() && g_checkPlayerRebuild.load(std::memory_order_acquire)) {
+            auto objects = CurrentFsmpObjects();
+            std::lock_guard lock(Track().rebuildCheckMutex);
+            Track().objectsBeforeRebuild = std::move(objects);
+            Track().rebuildRanNs = 0;
+        }
         Track().rebuildWaitingSinceNs.store(now, std::memory_order_release);
         if (vm->DispatchStaticCall("DynamicHDT", "ResetPhysics", args, callback))
             return true;
@@ -510,6 +551,63 @@
         g_stepWindowEndNs.store(g_lastPhysicsRebuildNs + 500'000'000, std::memory_order_release);
         Track().rebuildRequestFailures = Track().rebuildRequestFailed ? Track().rebuildRequestFailures + 1 : 0;
         return !Track().rebuildRequestFailed;
+    }
+
+    constexpr std::int64_t kRebuildCheckDelayNs = 200'000'000;
+    constexpr std::int64_t kFullResetSpacingNs = 10'000'000'000;  // it rebuilds everybody, so not too often
+    std::int64_t g_lastFullResetNs = 0;
+
+    bool RunConsoleCommand(std::string_view command)
+    {
+        auto* factory = RE::IFormFactory::GetConcreteFormFactoryByType<RE::Script>();
+        auto* script = factory ? factory->Create() : nullptr;
+        if (!script)
+            return false;
+        script->SetCommand(command);
+        script->CompileAndRun(nullptr);
+        delete script;
+        return true;
+    }
+
+    // A rebuild replaces the actor's objects in FSMP's world. If all of them are still there, FSMP has rebuilt the wrong
+    // skeleton. FSMP's own console command "smp reset" reads every mesh again.
+    void CheckRebuildHappened()
+    {
+        if (!IsPlayerTrack())
+            return;
+        const auto now = SteadyNowNs();
+        std::vector<const void*> before;
+        {
+            std::lock_guard lock(Track().rebuildCheckMutex);
+            if (Track().rebuildRanNs != 0 && g_lastStepNs.load(std::memory_order_relaxed) - Track().rebuildRanNs >= kRebuildCheckDelayNs) {
+                before = std::move(Track().objectsBeforeRebuild);
+                Track().objectsBeforeRebuild.clear();
+                Track().rebuildRanNs = 0;
+            }
+        }
+        if (!before.empty()) {
+            const auto objects = CurrentFsmpObjects();
+            const std::unordered_set<const void*> after(objects.begin(), objects.end());
+            const std::unordered_set<const void*> old(before.begin(), before.end());
+            const auto removed = std::count_if(before.begin(), before.end(), [&](const void* object) { return !after.contains(object); });
+            const auto added = std::count_if(objects.begin(), objects.end(), [&](const void* object) { return !old.contains(object); });
+            // Only removed or only added: an NPC came or went.
+            if (removed == 0 || added == 0) {
+                Track().fullResetPending = true;
+                SKSE::log::warn("[HCBF][REBUILD] FSMP did not rebuild the player's physics (objects: {} before, {} removed, {} added); it probably took the first-person skeleton", before.size(), removed, added);
+            } else {
+                Track().fullResetPending = false;
+                SKSE::log::info("[HCBF][REBUILD] FSMP rebuilt the physics (objects: {} before, {} removed, {} added)", before.size(), removed, added);
+            }
+        }
+        if (Track().fullResetPending && (g_lastFullResetNs == 0 || now - g_lastFullResetNs >= kFullResetSpacingNs)) {
+            Track().fullResetPending = false;
+            g_lastFullResetNs = now;
+            if (RunConsoleCommand("smp reset"))
+                SKSE::log::info("[HCBF][REBUILD] ran \"smp reset\" instead, which rebuilds everybody");
+            else
+                SKSE::log::error("[HCBF][REBUILD] \"smp reset\" could not be run");
+        }
     }
 
     void ApplyRebuildResults(std::uint64_t epoch, std::uint64_t revision, std::vector<RebuildResult>& results)
@@ -579,6 +677,7 @@
     void VerifyRebuildTargets()
     {
         RetryPhysicsRebuild();
+        CheckRebuildHappened();
         bool rebuild = false;
         std::vector<Vec3> current;
         for (auto& target : Track().rebuildTargets) {

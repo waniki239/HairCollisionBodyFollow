@@ -57,7 +57,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "RE/C/ConcreteFormFactory.h"
+#include "RE/I/IFormFactory.h"
 #include "RE/O/ObjectTypeInfo.h"
+#include "RE/S/Script.h"
 
 #include <cstring>
 #include <exception>
@@ -886,6 +889,10 @@ namespace {
     void QueueInitialPlayerScanTask();
     void NotifyInitialPlayerScanNeeded() noexcept;
     void ConnectRebuildHeartbeat(hdt::PluginInterface* api);  // collision_rebuild.inl
+
+    // FSMP up to 4.1.1 (Plugin API 2.0) rebuilds only the first skeleton it has registered for an actor. For the player that can
+    // be the first-person one, for a whole session, and then nothing happens to the hair. FSMP 4.2.0 (API 2.2) rebuilds all.
+    std::atomic_bool g_checkPlayerRebuild{false};
 
 #include "detail/fsmp_integration.inl"
 
