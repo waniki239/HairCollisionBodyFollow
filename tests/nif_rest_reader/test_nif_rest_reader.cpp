@@ -122,7 +122,8 @@ public:
 static const std::vector<Vec3> kPositions{{0, 0, 70}, {1, 0, 70}, {0, 1, 71}, {1, 1, 71.5f}, {-2, 3, 80}, {-2.25f, 4, 81}};
 static const std::vector<Triangle> kTriangles{{0, 1, 2}, {1, 3, 2}, {2, 4, 5}, {2, 3, 4}};
 
-static std::vector<std::uint8_t> MakeNif(std::string_view shapeName, std::size_t partitions, std::uint32_t stream = 100)
+static std::vector<std::uint8_t> MakeNif(std::string_view shapeName, std::size_t partitions, std::uint32_t stream = 100,
+                                         const std::vector<Triangle>& triangles = kTriangles, int extraVertices = 0)
 {
     constexpr std::uint32_t kVertexSize = 28;
     constexpr std::uint16_t kWeights = 4;
@@ -138,12 +139,12 @@ static std::vector<std::uint8_t> MakeNif(std::string_view shapeName, std::size_t
         for (std::uint32_t i = 12; i < kVertexSize; ++i)
             skin.Put(std::uint8_t{0xAB});
     }
-    const std::size_t each = kTriangles.size() / partitions;
+    const std::size_t each = triangles.size() / partitions;
     for (std::size_t part = 0; part < partitions; ++part) {
-        const auto vertices = static_cast<std::uint16_t>(kPositions.size());
+        const auto vertices = static_cast<std::uint16_t>(static_cast<int>(kPositions.size()) + extraVertices);
         const auto putTriangles = [&] {
             for (std::size_t t = part * each; t < (part + 1) * each; ++t)
-                for (const auto index : {kTriangles[t].a, kTriangles[t].b, kTriangles[t].c})
+                for (const auto index : {triangles[t].a, triangles[t].b, triangles[t].c})
                     skin.Put(static_cast<std::uint16_t>(index));
         };
         for (const auto value : {vertices, static_cast<std::uint16_t>(each), std::uint16_t{2}, std::uint16_t{0}, kWeights})
@@ -244,6 +245,15 @@ static void TestMadeUpNifs()
             (void)ReadNifWornInfo(copy.data(), copy.size(), info, error);
         }
     }
+    NifRestShape bad;
+    const auto past = static_cast<std::uint32_t>(kPositions.size());
+    for (const auto& triangle : {Triangle{past, 0, 1}, Triangle{0, past, 1}, Triangle{0, 1, past}}) {
+        const auto bytes = MakeNif("3BA", 1, 100, {triangle});
+        CHECK(!ParseNifRestShape(bytes.data(), bytes.size(), "3BA", bad, error), "triangle past the last vertex accepted");
+    }
+    const auto mismatch = MakeNif("3BA", 1, 100, kTriangles, -1);
+    CHECK(!ParseNifRestShape(mismatch.data(), mismatch.size(), "3BA", bad, error), "wrong vertex count accepted");
+
     const auto oldFormat = MakeNif("3BA", 1, 83);
     NifRestShape shape;
     CHECK(!ParseNifRestShape(oldFormat.data(), oldFormat.size(), "3BA", shape, error), "Skyrim LE meshes are not supported");
