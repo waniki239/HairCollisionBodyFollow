@@ -1,7 +1,7 @@
 # How HCBF works
 
 1. **Notice a body change.** FSMP's `PreStepEvent` is used only as a heartbeat. At most every 250 ms HCBF compares the
-   identity of the 3BA mesh data of the player and of each follower. Nothing is copied while it is unchanged.
+   identity of the 3BA mesh data of the player and of each follower, and checks that the collision mesh still holds what HCBF wrote. Nothing is recalculated while both are unchanged.
 2. **Map the collision to the body.** Each collision vertex is tied once to the closest point of the unmorphed 3BA
    body (triangle + barycentric weights + offset). This runs on a worker thread.
 3. **Move the vertices.** New position = current body surface point + stored offset. The result is written to the

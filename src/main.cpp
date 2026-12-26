@@ -1287,11 +1287,11 @@ namespace {
             if (!g_initialPlayerScanWork) {
                 SKSE::log::error("[HCBF] failed to create initial player-scan work item; first Body discovery will require HCBFNative.NotifyBodyUpdated");
             } else {
-                SKSE::log::info("[HCBF] initial player-scan bridge initialized (event-driven, no polling)");
+                SKSE::log::info("[HCBF] initial player-scan bridge initialized");
             }
         }
 
-        SKSE::log::info("[HCBF] event-driven mode enabled: player Body discovery and lifecycle refresh are triggered by throttled FSMP events; explicit morph refresh is also available through HCBFNative.NotifyBodyUpdated; no persistent polling worker");
+        SKSE::log::info("[HCBF] body check enabled: runs on FSMP's events, at most every {} ms; explicit refresh is also available through HCBFNative.NotifyBodyUpdated", kConfirmedScanIntervalMs);
     }
 }
 

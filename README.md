@@ -12,7 +12,7 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 - The hair's body collision mesh is found automatically.
   Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
   hair pack and Koralina's hair. Wigs were checked with KS Hairdos SMP.
-- Works only when the body changes. There is no per-frame vertex processing.
+- The collision is recalculated only when the body changes. In between, HCBF makes a short check about four times a second.
 
 ## Requirements
 
@@ -68,8 +68,8 @@ Lines about a follower start with `<name>`.
 
 - Each body change rebuilds that character's SMP physics once, one character at a time. Depending on your setup this can be a brief hitch.
 - The hair collision follows about one second after the body change.
-- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
-  not rebuilt. This has not been seen in testing, and the FSMP 4.2.0 development source no longer has this limit.
+- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, HCBF
+  runs `smp reset` instead, which resets the SMP physics of everybody nearby once. FSMP 4.2.0 no longer has this limit.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
 - Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
@@ -92,6 +92,10 @@ Windows, MSVC, CMake, vcpkg (CommonLibSSE-NG). See `BUILD-WINDOWS.md`. Release s
 
 The variant for the FSMP fork (v0.2.x method, collision updated inside FSMP) is kept in the branch `fsmp-fork-4.1.1`.
 It is no longer developed. Older notes: `docs/DEVELOPMENT-HISTORY.md`, `docs/changelog/`.
+
+## Use of AI
+
+Most of the code and documentation was written with Claude (Anthropic's AI). The author decides what is built and tests it in game.
 
 ## License
 

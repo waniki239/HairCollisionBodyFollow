@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
 // Offline self-check for src/detail/nif_rest_reader.inl (no game, no Python needed).
-// Usage: test_nif_rest_reader <file.nif> [more.nif ...]
-// For every file: parses shape "3BA" and checks invariants, then checks that
+// Usage: test_nif_rest_reader [file.nif ...]
+// Always: reads small made-up NIFs (one and several partitions) and compares the result, then reads damaged copies.
+// For every given file: parses shape "3BA" and checks invariants, then checks that
 // truncated copies are rejected or parsed without crashing (build with
 // sanitizers or /fsanitize=address to also catch memory errors).
 #include <algorithm>
@@ -59,31 +60,23 @@ static void TestFile(const char* path)
         return;
     }
     const std::size_t n = shape.positions.size();
-    std::printf("  vertices=%zu partitions=%u triangles=%zu known=%zu\n", n, shape.partitionCount,
-                shape.triangles.size(), shape.known.empty() ? n : shape.knownCount);
+    std::printf("  vertices=%zu partitions=%u triangles=%zu\n", n, shape.partitionCount, shape.triangles.size());
     CHECK(n > 0 && n < 65536, "vertex count %zu", n);
 
-    std::size_t known = 0;
     for (std::size_t i = 0; i < n; ++i) {
-        const bool isKnown = shape.known.empty() || shape.known[i] != 0;
-        if (!isKnown) continue;
-        ++known;
         const auto& p = shape.positions[i];
         CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) &&
                   std::fabs(p.x) < 1000.0f && std::fabs(p.y) < 1000.0f && std::fabs(p.z) < 1000.0f,
               "vertex %zu out of range", i);
     }
     if (shape.partitionCount == 1) {
-        CHECK(shape.known.empty(), "single partition should not carry a known mask");
         CHECK(shape.trianglesComplete && !shape.triangles.empty(), "single partition needs triangles");
         for (const auto& t : shape.triangles)
             CHECK(t.a < n && t.b < n && t.c < n, "triangle index out of range");
         CHECK(shape.triangleHash == HashTriangleList(shape.triangles), "hash mismatch");
     } else {
         CHECK(!shape.trianglesComplete, "multi partition has no triangle list");
-        CHECK(shape.known.size() == n, "known mask size");
-        CHECK(known == shape.knownCount, "knownCount %zu vs mask %zu", shape.knownCount, known);
-        CHECK(shape.knownCount * 10 >= n * 9, "known fraction below 0.9 (%zu/%zu)", shape.knownCount, n);
+        CHECK(shape.triangles.empty(), "multi partition has no triangle list");
     }
 
     // Robustness: truncated copies must not crash; cuts inside the table/blocks
@@ -107,14 +100,163 @@ static void TestFile(const char* path)
     }
 }
 
+// A made-up NIF with one skinned shape, laid out like a Skyrim SE body mesh.
+class NifWriter {
+public:
+    template <class T>
+    void Put(T value)
+    {
+        const auto* raw = reinterpret_cast<const std::uint8_t*>(&value);
+        bytes.insert(bytes.end(), raw, raw + sizeof(T));
+    }
+    void PutText(std::string_view text) { bytes.insert(bytes.end(), text.begin(), text.end()); }
+    void PutSized(std::string_view text)
+    {
+        Put(static_cast<std::uint32_t>(text.size()));
+        PutText(text);
+    }
+    void PutBytes(const std::vector<std::uint8_t>& other) { bytes.insert(bytes.end(), other.begin(), other.end()); }
+    std::vector<std::uint8_t> bytes;
+};
+
+static const std::vector<Vec3> kPositions{{0, 0, 70}, {1, 0, 70}, {0, 1, 71}, {1, 1, 71.5f}, {-2, 3, 80}, {-2.25f, 4, 81}};
+static const std::vector<Triangle> kTriangles{{0, 1, 2}, {1, 3, 2}, {2, 4, 5}, {2, 3, 4}};
+
+static std::vector<std::uint8_t> MakeNif(std::string_view shapeName, std::size_t partitions, std::uint32_t stream = 100)
+{
+    constexpr std::uint32_t kVertexSize = 28;
+    constexpr std::uint16_t kWeights = 4;
+    NifWriter skin;
+    skin.Put(static_cast<std::uint32_t>(partitions));
+    skin.Put(static_cast<std::uint32_t>(kPositions.size() * kVertexSize));
+    skin.Put(kVertexSize);
+    skin.Put(std::uint64_t{0});
+    for (const auto& p : kPositions) {
+        skin.Put(p.x);
+        skin.Put(p.y);
+        skin.Put(p.z);
+        for (std::uint32_t i = 12; i < kVertexSize; ++i)
+            skin.Put(std::uint8_t{0xAB});
+    }
+    const std::size_t each = kTriangles.size() / partitions;
+    for (std::size_t part = 0; part < partitions; ++part) {
+        const auto vertices = static_cast<std::uint16_t>(kPositions.size());
+        const auto putTriangles = [&] {
+            for (std::size_t t = part * each; t < (part + 1) * each; ++t)
+                for (const auto index : {kTriangles[t].a, kTriangles[t].b, kTriangles[t].c})
+                    skin.Put(static_cast<std::uint16_t>(index));
+        };
+        for (const auto value : {vertices, static_cast<std::uint16_t>(each), std::uint16_t{2}, std::uint16_t{0}, kWeights})
+            skin.Put(value);
+        skin.Put(std::uint32_t{0});  // two bones
+        skin.Put(std::uint8_t{1});
+        for (std::uint16_t v = 0; v < vertices; ++v)
+            skin.Put(v);
+        skin.Put(std::uint8_t{1});
+        for (int i = 0; i < vertices * kWeights; ++i)
+            skin.Put(0.25f);
+        skin.Put(std::uint8_t{1});
+        putTriangles();
+        skin.Put(std::uint8_t{1});
+        for (int i = 0; i < vertices * kWeights; ++i)
+            skin.Put(std::uint8_t{0});
+        skin.Put(std::uint16_t{0});
+        skin.Put(std::uint64_t{0});
+        putTriangles();
+    }
+    NifWriter extra;
+    extra.Put(std::int32_t{1});
+    extra.Put(std::int32_t{2});
+    NifWriter shape;
+    shape.Put(std::int32_t{0});
+    for (int i = 0; i < 30; ++i)
+        shape.Put(std::uint32_t{0});
+
+    NifWriter out;
+    out.PutText("Gamebryo File Format, Version 20.2.0.7\n");
+    out.Put(std::uint32_t{0x14020007});
+    out.Put(std::uint8_t{1});
+    out.Put(std::uint32_t{12});
+    out.Put(std::uint32_t{3});  // blocks
+    out.Put(stream);
+    for (int i = 0; i < 3; ++i) {
+        out.Put(std::uint8_t{1});
+        out.Put(std::uint8_t{0});
+    }
+    out.Put(std::uint16_t{3});
+    for (const auto type : {"NiStringExtraData", "BSTriShape", "NiSkinPartition"})
+        out.PutSized(type);
+    for (std::uint16_t i = 0; i < 3; ++i)
+        out.Put(i);
+    for (const auto* block : {&extra, &shape, &skin})
+        out.Put(static_cast<std::uint32_t>(block->bytes.size()));
+    out.Put(std::uint32_t{3});
+    out.Put(std::uint32_t{64});
+    out.PutSized(shapeName);
+    out.PutSized("HDT Skinned Mesh Physics Object");
+    out.PutSized("meshes\\test.xml");
+    out.Put(std::uint32_t{0});
+    for (const auto* block : {&extra, &shape, &skin})
+        out.PutBytes(block->bytes);
+    return out.bytes;
+}
+
+static void TestMadeUpNifs()
+{
+    std::string error;
+    for (const std::size_t partitions : {1u, 2u, 4u}) {
+        std::printf("made-up NIF, %zu partition(s)\n", partitions);
+        const auto bytes = MakeNif("Softbody", partitions);
+        NifRestShape shape;
+        const bool ok = ParseNifRestShape(bytes.data(), bytes.size(), "Softbody", shape, error);
+        CHECK(ok, "%s", error.c_str());
+        if (!ok)
+            continue;
+        CHECK(shape.partitionCount == partitions, "%u", shape.partitionCount);
+        CHECK(shape.positions.size() == kPositions.size(), "%zu", shape.positions.size());
+        for (std::size_t i = 0; i < std::min(shape.positions.size(), kPositions.size()); ++i)
+            CHECK(shape.positions[i].x == kPositions[i].x && shape.positions[i].y == kPositions[i].y &&
+                      shape.positions[i].z == kPositions[i].z, "vertex %zu", i);
+        CHECK(shape.trianglesComplete == (partitions == 1), "triangles only with one partition");
+        CHECK(shape.triangles == (partitions == 1 ? kTriangles : std::vector<Triangle>{}), "triangle list");
+        CHECK(partitions != 1 || shape.triangleHash == HashTriangleList(kTriangles), "hash");
+
+        NifWornInfo info;
+        CHECK(ReadNifWornInfo(bytes.data(), bytes.size(), info, error), "%s", error.c_str());
+        CHECK(info.shapes == std::vector<std::string>{"Softbody"}, "%zu shape(s)", info.shapes.size());
+        CHECK(info.xmlPaths == std::vector<std::string>{"meshes\\test.xml"}, "%zu XML path(s)", info.xmlPaths.size());
+
+        NifRestShape other;
+        CHECK(!ParseNifRestShape(bytes.data(), bytes.size(), "3BA", other, error), "a missing shape must be reported");
+        for (std::size_t cut = 0; cut < bytes.size(); ++cut) {
+            // Exactly sized copy, so that a sanitizer sees any read past the end.
+            const std::vector<std::uint8_t> copy(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(cut));
+            CHECK(!ParseNifRestShape(copy.data(), copy.size(), "Softbody", other, error), "cut at %zu accepted", cut);
+        }
+        std::uint32_t random = 12345;
+        for (int round = 0; round < 20000; ++round) {
+            auto copy = bytes;
+            for (int i = 0; i < 3; ++i) {
+                random = random * 1664525u + 1013904223u;
+                copy[(random >> 8) % copy.size()] = static_cast<std::uint8_t>(random >> 24);
+            }
+            (void)ParseNifRestShape(copy.data(), copy.size(), "Softbody", other, error);
+            (void)ReadNifWornInfo(copy.data(), copy.size(), info, error);
+        }
+    }
+    const auto oldFormat = MakeNif("3BA", 1, 83);
+    NifRestShape shape;
+    CHECK(!ParseNifRestShape(oldFormat.data(), oldFormat.size(), "3BA", shape, error), "Skyrim LE meshes are not supported");
+}
+
 int main(int argc, char** argv)
 {
-    if (argc < 2) {
-        std::printf("usage: %s <file.nif> [more.nif ...]\n", argv[0]);
-        return 2;
-    }
+    TestMadeUpNifs();
     for (int i = 1; i < argc; ++i)
         TestFile(argv[i]);
-    std::printf(g_failures ? "RESULT: %d check(s) FAILED\n" : "RESULT: all checks passed\n", g_failures);
+    if (g_failures)
+        std::printf("RESULT: %d check(s) FAILED\n", g_failures);
+    else
+        std::printf("RESULT: all checks passed\n");
     return g_failures ? 1 : 0;
 }

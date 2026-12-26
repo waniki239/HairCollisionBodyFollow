@@ -15,7 +15,19 @@ env:
   CL: /MP
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the NIF reader
+        run: |
+          g++ -std=c++23 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+            tests/nif_rest_reader/test_nif_rest_reader.cpp -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test"
+
   build:
+    needs: test
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
