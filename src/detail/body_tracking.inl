@@ -31,8 +31,8 @@
     };
 
     // The nodes that are in an actor's 3D right now. A skin's bone list does not own its bones: after the 3D was rebuilt, a
-    // leftover mesh (seen with a RaceMenu overlay) can still list bones that are gone, and reading their name crashes. So a
-    // bone is only touched while it is in here. Use at once, never keep.
+    // leftover mesh (seen with a RaceMenu overlay) can still list bones that are gone, and reading their name crashes. Not for
+    // hair baked into a face file: its bones are valid but not part of this tree. Use at once, never keep.
     class LiveNodes
     {
     public:
@@ -72,14 +72,15 @@
     };
 
     // True for a mesh that covers the torso. "BaseShape" is a common name, so gloves, boots and props are told apart by bones.
-    bool HasTorsoBones(const RE::NiSkinInstance& skin, const LiveNodes& live)
+    bool HasTorsoBones(const RE::NiSkinInstance& skin, const LiveNodes* live = nullptr)
     {
         if (!skin.skinData || !skin.bones)
             return false;
         bool spine = false, lower = false;
         const auto count = skin.skinData->GetBoneCount();
         for (std::uint32_t i = 0; i < count; ++i) {
-            const auto name = live.BoneName(skin, i);
+            const char* text = live || !skin.bones[i] ? nullptr : skin.bones[i]->name.c_str();
+            const std::string_view name = live ? live->BoneName(skin, i) : text ? text : "";
             spine |= name.starts_with("NPC Spine2");
             lower |= name.starts_with("NPC Pelvis") || name.find("Breast") != std::string_view::npos;
         }
@@ -122,7 +123,7 @@
             LogTransformChain(geometry, shapeName);
         }
         const bool isNewShape = it == Track().shapes.end();
-        if (isNewShape && shapeName == kBhunpBodyShape && IsBodyShape(shapeName) && !HasTorsoBones(*skin, LiveNodes(CurrentActor())))
+        if (isNewShape && shapeName == kBhunpBodyShape && IsBodyShape(shapeName) && !HasTorsoBones(*skin))
             return;
         if (!isNewShape) {
             it->second.geometry = geometry;

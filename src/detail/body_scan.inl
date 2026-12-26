@@ -89,7 +89,7 @@
                     for (const auto& [geometry, state] : Track().shapes) {
                         if (state.shapeName.find("Ovl") != std::string::npos)
                             continue;
-                        if (state.skin && HasTorsoBones(*state.skin, live) && ShouldLogWarningOnce("no-body:" + state.shapeName))
+                        if (state.skin && HasTorsoBones(*state.skin, &live) && ShouldLogWarningOnce("no-body:" + state.shapeName))
                             SKSE::log::info("[HCBF][BODY] no supported body shape worn; torso shape found: '{}' vertices={}",
                                             state.shapeName, state.vertices.size());
                     }
