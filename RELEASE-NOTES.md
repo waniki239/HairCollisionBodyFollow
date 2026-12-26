@@ -1,4 +1,12 @@
-# HairCollisionBodyFollow (HCBF) v0.6.0
+# HairCollisionBodyFollow (HCBF) v0.6.1
+
+## Changes in v0.6.1
+- Fixed a crash (v0.5.0 and v0.6.0): while no supported body was found, HCBF could read bones that no longer exist. Reported
+  when opening the map with an overlay such as `Body [SOvl0]` in the crash log.
+- Fixed a possible crash when an old `DynamicHDT.pex` overwrites the one of FSMP. HCBF now checks the script first.
+- The log says in one plain line whether HCBF works, or why not. Search for `[HCBF][STATUS]`.
+- The log shows how long Papyrus took to run the physics rebuild (`[HCBF][TIMING]`). In a script-heavy game it can wait.
+- Checked in game: FSMP 4.2.0 beta 2, two followers at once, a helmet put on and taken off.
 
 ## Changes in v0.6.0
 - SMP wigs are followed too: equipment in the head, hair, long hair, circlet or ears slot. `[Hair] Wigs=0` turns it off.
@@ -6,7 +14,7 @@
   are not touched. `[Followers] Enabled=0` turns it off, `Max` sets the number.
 - Works for followers with SMP wigs and for SMP hair baked into the face file.
 - Checked in game with 3BA: KS Hairdos SMP wigs (player and follower), a follower whose SMP wig is part of her skin, and a face
-  file made by SMP Hair Auto. Several followers at once have not been tested in game yet.
+  file made by SMP Hair Auto.
 - Physics is rebuilt for one character at a time, the player first.
 - The log shows the longest frame after each rebuild. Lines about a follower start with `<name>`.
 
@@ -36,7 +44,7 @@
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
-## Upgrading from v0.4.x or v0.5.0
+## Upgrading from v0.4.x, v0.5.0 or v0.6.0
 Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on.
 
 ## Upgrading from v0.3.0
@@ -48,7 +56,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
 
 ## Known limitations
 - Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.

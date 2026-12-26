@@ -19,7 +19,7 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 - Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
   VR is not supported.
 - 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. UBE, plain CBBE and male bodies are not supported.
-- Official FSMP 4.1.1 with its scripts (tested). Later 2.x Plugin API versions should work but are untested.
+- Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
   for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
 
@@ -61,7 +61,7 @@ Max=4                      ; followers handled at once (0-20)
 RebuildDelayMs=400         ; how long the body must stay unchanged before the one rebuild
 ```
 
-Log: `HairCollisionBodyFollow.log`. Lines with `[HCBF][DETECT]` show which shapes were examined and why.
+Log: `HairCollisionBodyFollow.log`. Search for `[HCBF][STATUS]`: it says in one line whether HCBF works, or why not. Lines with `[HCBF][DETECT]` show which shapes were examined and why.
 Lines about a follower start with `<name>`.
 
 ## Known limitations
