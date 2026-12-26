@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.6.0
+HairCollisionBodyFollow (HCBF) v0.6.2
 ======================================
 
 [English]
@@ -26,6 +26,7 @@ INSTALL
 1. Install this ZIP with your mod manager, or copy its SKSE and Scripts folders into Data.
 2. Upgrading from HCBF v0.2.x: reinstall official FSMP in place of the HCBF build of FSMP (hdtSMP64.dll).
    Upgrading from WeightBodyVertexProbe: delete WeightBodyVertexProbe.dll / .ini and Scripts\WBVPNative.pex.
+   If you renamed the DLL to make it work on Skyrim 1.5.97 (zzz_HairCollisionBodyFollow.dll), delete the renamed file.
 3. Start the game. Log: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log
    Search it for [HCBF][STATUS]: one line says whether HCBF works, or why not.
    ("connected to FSMP Plugin API" and "physics rebuild requested" mean it works).
@@ -48,8 +49,8 @@ SETTINGS (HairCollisionBodyFollow.ini)
 KNOWN LIMITS
 - Each body change rebuilds that character's SMP physics once, one character at a time. Depending on your setup this can be a brief hitch.
 - The hair collision follows about one second after the body change.
-- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair
-  is not rebuilt. This has not been seen in testing.
+- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, HCBF
+  runs "smp reset" instead, which resets the SMP physics of everybody nearby once.
 - Changing to a partial body mesh that covers little of the body (for example a cuirass-only mesh) can leave some
   collision points anchored far from the surface; they re-anchor when the full body returns.
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
@@ -96,6 +97,7 @@ RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体�
 1. この zip を MOD マネージャーで入れるか、中の SKSE と Scripts フォルダを Data へコピーします。
 2. HCBF v0.2.x から更新する場合: HCBF 用の FSMP（hdtSMP64.dll）を、公式の FSMP に戻します。
    WeightBodyVertexProbe から更新する場合: WeightBodyVertexProbe.dll / .ini と Scripts\WBVPNative.pex を削除します。
+   Skyrim 1.5.97 で動かすために DLL の名前を変えていた場合（zzz_HairCollisionBodyFollow.dll など）: 名前を変えたファイルを削除します。
 3. ゲームを起動します。ログ: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log
    [HCBF][STATUS] で検索すると、動いているか、動かない理由が 1 行で分かります（英語）。
    「connected to FSMP Plugin API」と「physics rebuild requested」が出ていれば動作しています。
@@ -118,8 +120,8 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 既知の制限
 - 体型が変わるたびに、そのキャラクターの SMP の物理を 1 回作り直します（1 人ずつ）。環境によっては一瞬引っかかることがあります。
 - 髪のコリジョンは、体型の変化から 1 秒ほど遅れて追従します。
-- FSMP 4.1.1 は、プレイヤーの骨格のうち最初に見つけた 1 つだけを作り直します。それが一人称用だった場合、髪は
-  作り直されません（動作確認では起きていません）。
+- FSMP 4.1.1 は、プレイヤーの骨格のうち最初に見つけた 1 つだけを作り直します。それが一人称用だった場合は、
+  HCBF が代わりに smp reset を実行します（近くの全員の SMP の物理が 1 回リセットされます）。
 - 体の一部だけを覆うボディメッシュ（胴体だけのキュイラスなど）に切り替わると、一部のコリジョン点が体の面から
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。

@@ -1,4 +1,12 @@
-# HairCollisionBodyFollow (HCBF) v0.6.1
+# HairCollisionBodyFollow (HCBF) v0.6.2
+
+## Changes in v0.6.2
+- Fixed: on Skyrim 1.5.97, HCBF did nothing (`failed to register the FSMP message listener` in the log), because SKSE 2.0.x loads
+  its DLL before the one of FSMP. The load order no longer matters. Thanks to the user who reported the cause and the solution.
+  **If you renamed the DLL as a workaround (for example `zzz_HairCollisionBodyFollow.dll`), delete the renamed file**, or HCBF is loaded twice.
+- With FSMP 4.1.1, the player's hair collision could stay in the old body shape after a body change. HCBF now checks whether
+  FSMP really rebuilt the player's physics, and runs FSMP's `smp reset` if it did not (at most every 10 seconds).
+- Checked in game on 1.6.1170. The 1.5.97 fix and the automatic `smp reset` have not been seen in action by the author yet.
 
 ## Changes in v0.6.1
 - Fixed a crash (v0.5.0 and v0.6.0): while no supported body was found, HCBF could read bones that no longer exist. Reported
@@ -44,7 +52,7 @@
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for OBody).
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
-## Upgrading from v0.4.x, v0.5.0 or v0.6.0
+## Upgrading from v0.4.x, v0.5.0 or v0.6.x
 Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on.
 
 ## Upgrading from v0.3.0
@@ -56,13 +64,13 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170, no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 reported working; no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
 
 ## Known limitations
 - Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.
 - The hair collision follows about one second after the body change.
-- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
-  not rebuilt. Not seen in testing; the FSMP 4.2.0 development source no longer has this limit.
+- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, HCBF runs
+  `smp reset` instead, which resets the SMP physics of everybody nearby once. FSMP 4.2.0 no longer has this limit.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
