@@ -16,9 +16,12 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 
 ## Requirements
 
-- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
+- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170. A user reported that it runs on 1.5.97;
+  other SE / AE versions should work but are untested.
   VR is not supported.
 - 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. UBE, plain CBBE and male bodies are not supported.
+- GT SOFTBODY (152103) is supported experimentally. The hair collides with the shape the body has after presets, weight or outfit
+  changes, as it does with 3BA. Jiggle and dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
   for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
@@ -73,7 +76,7 @@ Lines about a follower start with `<name>`.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
 - Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
@@ -95,7 +98,7 @@ It is no longer developed. Older notes: `docs/DEVELOPMENT-HISTORY.md`, `docs/cha
 
 ## Use of AI
 
-Most of the code and documentation was written with Claude (Anthropic's AI). The author decides what is built and tests it in game.
+Most of the code and documentation was written with Claude (Anthropic's AI). The author decides what is built and tests it in game. Anything not tested is marked as such.
 
 ## License
 

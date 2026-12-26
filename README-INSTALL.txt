@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.6.2
+HairCollisionBodyFollow (HCBF) v0.6.3
 ======================================
 
 [English]
@@ -14,10 +14,12 @@ Followers: female teammates near the player are handled too, with SMP wigs or wi
 Other NPCs are not touched.
 
 REQUIREMENTS
-- Skyrim SE / AE with SKSE and Address Library (developed and tested on 1.6.1170; other SE / AE versions should work but
-  are untested; VR is not supported).
+- Skyrim SE / AE with SKSE and Address Library (developed and tested on 1.6.1170; a user reported that it runs on
+  1.5.97; other SE / AE versions should work but are untested; VR is not supported).
 - 3BA body (the body shape must be named "3BA").
   Experimental, not tested in game by the author: BHUNP (body shape named "BaseShape"). Turn it off with BHUNP=0 under [Body] in the INI.
+  Experimental: GT SOFTBODY (body shape named "Softbody" or "GTC"). The hair collides with the current body shape; jiggle and
+  dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its Scripts folder (tested). No modified FSMP is needed.
 - Best results: build the hair's collision mesh and the body in BodySlide with the same preset (zeroed sliders for
   OBody). A mesh built for another shape is fitted automatically.
@@ -56,7 +58,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Followers count when the game marks them as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
@@ -85,10 +87,12 @@ RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体�
 仲間でない NPC には何もしません。
 
 必要なもの
-- SKSE と Address Library を導入済みの Skyrim SE / AE（1.6.1170 で開発・確認。他の SE / AE は動く見込みですが未確認。
+- SKSE と Address Library を導入済みの Skyrim SE / AE（1.6.1170 で開発・確認。1.5.97 は利用者から動作報告あり。
+  他の SE / AE は動く見込みですが未確認。
   VR は非対応）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
   BHUNP（形状名「BaseShape」）にも試験的に対応（作者はゲーム内で未確認）。INI の [Body] で BHUNP=0 にすると無効になります。
+  GT SOFTBODY（形状名「Softbody」か「GTC」）にも試験的に対応。髪は今の体形に当たりますが、揺れやへこみには追従しません。
 - 公式の FSMP 4.1.1（確認済み。Scripts フォルダも必要）。改造版の FSMP は不要です。
 - 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
   違う体型で作ったコリジョンは、自動で体に合わせます。
@@ -126,7 +130,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - フォロワーは、ゲームが「プレイヤーの仲間」と扱っている人が対象です。独自の仕組みを持つフォロワーは対象にならない場合があります。
-- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」）である必要があります。
+- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」、GT SOFTBODY は「Softbody」か「GTC」）である必要があります。
 - 顔ファイルに焼き込まれた髪は、座る・かがむなどのポーズに追従しない場合があります。
 - DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
   Exclude= に形状名を書く）。
