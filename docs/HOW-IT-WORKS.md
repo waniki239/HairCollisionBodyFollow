@@ -7,7 +7,8 @@
 3. **Move the vertices.** New position = current body surface point + stored offset. The result is written to the
    player's own mesh. A plain `BSTriShape` can share its vertices with NPCs, so HCBF makes a private copy first.
 4. **Ask FSMP to read it.** `DynamicHDT.ResetPhysics(actor, false)` rebuilds that character's physics from the mesh and
-   keeps the current bone poses.
+   keeps the current bone poses. FSMP 4.1.1 may pick the player's first-person skeleton; HCBF notices that nothing was
+   rebuilt and runs `smp reset` instead.
 
 ## Finding the collision mesh
 

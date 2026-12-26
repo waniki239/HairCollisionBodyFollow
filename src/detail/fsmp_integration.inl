@@ -59,6 +59,7 @@
         }
         hdt::PluginInterface* expected = nullptr;
         if (g_fsmpInterface.compare_exchange_strong(expected, api, std::memory_order_acq_rel)) {
+            g_checkPlayerRebuild.store(version.minor < 2, std::memory_order_release);
             ConnectRebuildHeartbeat(api);
             SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; rebuildDelayMs={}",
                             version.major, version.minor, version.patch, g_runtimeOptions.rebuildDelayMs);

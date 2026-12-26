@@ -57,7 +57,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "RE/C/ConcreteFormFactory.h"
+#include "RE/I/IFormFactory.h"
 #include "RE/O/ObjectTypeInfo.h"
+#include "RE/S/Script.h"
 
 #include <cstring>
 #include <exception>
@@ -887,6 +890,10 @@ namespace {
     void NotifyInitialPlayerScanNeeded() noexcept;
     void ConnectRebuildHeartbeat(hdt::PluginInterface* api);  // collision_rebuild.inl
 
+    // FSMP up to 4.1.1 (Plugin API 2.0) rebuilds only the first skeleton it has registered for an actor. For the player that can
+    // be the first-person one, for a whole session, and then nothing happens to the hair. FSMP 4.2.0 (API 2.2) rebuilds all.
+    std::atomic_bool g_checkPlayerRebuild{false};
+
 #include "detail/fsmp_integration.inl"
 
 #include "detail/diagnostics.inl"
@@ -1221,6 +1228,20 @@ namespace {
 
 #include "detail/followers.inl"
 
+    void OnSKSEMessage(SKSE::MessagingInterface::Message* message);
+
+    // FSMP's own plugin sender ("hdtsmp64") announces its API with MSG_STARTUP at kPostPostLoad. Register at kPostLoad, as FSMP
+    // asks for: SKSE for Skyrim 1.5.97 loads the DLLs one by one in name order and does not know FSMP yet while HCBF loads.
+    void RegisterFsmpListener()
+    {
+        const auto* messaging = SKSE::GetMessagingInterface();
+        const bool registered = messaging && messaging->RegisterListener("hdtsmp64", OnSKSEMessage);
+        if (registered)
+            SKSE::log::info("[HCBF] FSMP message listener registered");
+        else
+            SKSE::log::error("[HCBF] FSMP (hdtsmp64.dll) is not loaded; hair collision deformation disabled. Install FSMP 4.1.1 or later.");
+    }
+
     void OnSKSEMessage(SKSE::MessagingInterface::Message* message)
     {
         if (!message)
@@ -1241,6 +1262,10 @@ namespace {
         }
         if (fromSkse && message->type == SKSE::MessagingInterface::kDataLoaded) {
             LogStartupStatus();
+            return;
+        }
+        if (fromSkse && message->type == SKSE::MessagingInterface::kPostLoad) {
+            RegisterFsmpListener();
             return;
         }
         if (message->type != SKSE::MessagingInterface::kPostPostLoad)
@@ -1287,19 +1312,12 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
         return false;
     }
     if (const auto* messaging = SKSE::GetMessagingInterface()) {
-        // CommonLibSSE-NG's one-argument overload subscribes to the "SKSE" sender only.
-        // Keep it for kPostPostLoad, and subscribe separately to FSMP's actual plugin sender
-        // (Project::NAME of FSMP is "hdtsmp64") for its custom MSG_STARTUP message.
+        // CommonLibSSE-NG's one-argument overload subscribes to the "SKSE" sender only. FSMP's sender follows at kPostLoad.
         const bool skseListenerRegistered = messaging->RegisterListener(OnSKSEMessage);
-        const bool fsmpListenerRegistered = messaging->RegisterListener("hdtsmp64", OnSKSEMessage);
-        SKSE::log::info("[HCBF] message listeners registered: SKSE={} hdtsmp64={}",
-                        skseListenerRegistered, fsmpListenerRegistered);
+        SKSE::log::info("[HCBF] SKSE message listener registered: {}", skseListenerRegistered);
         if (!skseListenerRegistered) {
             SKSE::log::error("[HCBF] failed to register the SKSE message listener; monitor not started");
             return false;
-        }
-        if (!fsmpListenerRegistered) {
-            SKSE::log::warn("[HCBF] failed to register the FSMP message listener; collision deformation disabled");
         }
     } else {
         SKSE::log::error("[HCBF] SKSE MessagingInterface unavailable; plugin cannot initialize");
