@@ -115,7 +115,7 @@
         if (shapeName.rfind("Body [", 0) == 0 && !IsBodyShape(shapeName) &&
             g_runtimeOptions.diagnosticsEnabled) {
             SKSE::log::info(
-                "[HCBF] ignored non-3BA Body geometry shape='{}' geometry={} skin={}",
+                "[HCBF] ignored unsupported Body geometry shape='{}' geometry={} skin={}",
                 shapeName, static_cast<const void*>(geometry), static_cast<const void*>(skin.get()));
         }
         auto it = Track().shapes.find(geometry);

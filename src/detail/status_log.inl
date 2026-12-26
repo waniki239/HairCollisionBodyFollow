@@ -10,7 +10,7 @@
     std::string CurrentStatus(RE::Actor* actor)
     {
         if (!Track().selectedBodyGeometry.load(std::memory_order_acquire))
-            return std::string("NOT WORKING: no supported body found. HCBF needs a body shape named \"3BA\"") +
+            return std::string("NOT WORKING: no supported body found. HCBF needs a body shape named \"3BA\" (GT SOFTBODY: \"Softbody\" or \"GTC\")") +
                    (g_runtimeOptions.supportBhunp ? " (or \"BaseShape\" for BHUNP)" : "") +
                    " in the worn outfit or body. See [HCBF][BODY] for the name of the current one.";
         if (!Track().initialBodyBaselineConfirmed)

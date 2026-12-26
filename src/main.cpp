@@ -349,13 +349,15 @@ namespace {
         // Exact names only: RaceMenu overlay aliases such as "Body [Ovl0]" and "Body [SOvl0]" are
         // not deformation sources, even when they are encountered earlier in the player tree.
         // "BaseShape" (BHUNP, experimental) also has to pass HasTorsoBones, see InspectGeometry.
-        return name == "3BA" || (g_runtimeOptions.supportBhunp && name == kBhunpBodyShape);
+        return IsPrimaryBodyShape(name) || (g_runtimeOptions.supportBhunp && name == kBhunpBodyShape);
     }
 
     bool IsPrimaryBodyShape(const std::string& name)
     {
-        // 3BA wins over the generic BHUNP name when both are worn.
-        return name == "3BA";
+        // These win over the generic BHUNP name when both are worn.
+        // "Softbody" and "GTC" (Ultra) are the body of GT SOFTBODY. Its unmorphed surface is that of 3BA (or of BHUNP, in the
+        // version for BHUNP) and it moves by bones only, so it is followed like 3BA. Dents and jiggle are not followed.
+        return name == "3BA" || name == "Softbody" || name == "GTC";
     }
 
     // Keep the supported target set explicit. Exact matching is intentional: unrelated FSMP bodies must never
