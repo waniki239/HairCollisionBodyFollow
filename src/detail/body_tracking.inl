@@ -30,16 +30,57 @@
         LPCRITICAL_SECTION cs_;
     };
 
+    // The nodes that are in an actor's 3D right now. A skin's bone list does not own its bones: after the 3D was rebuilt, a
+    // leftover mesh (seen with a RaceMenu overlay) can still list bones that are gone, and reading their name crashes. Not for
+    // hair baked into a face file: its bones are valid but not part of this tree. Use at once, never keep.
+    class LiveNodes
+    {
+    public:
+        explicit LiveNodes(RE::Actor* actor)
+        {
+            if (!actor)
+                return;
+            std::vector<RE::NiAVObject*> stack{actor->Get3D1(false), actor->Get3D()};
+            while (!stack.empty() && nodes_.size() < 100000) {
+                auto* object = stack.back();
+                stack.pop_back();
+                auto* node = object ? object->AsNode() : nullptr;  // bones are nodes
+                if (!node || !nodes_.insert(node).second)
+                    continue;
+                const auto& children = node->GetChildren();
+                for (std::size_t i = 0; i < children.size(); ++i)
+                    stack.push_back(children[i].get());
+            }
+        }
+
+        // Null for an empty slot and for a bone that is gone.
+        const RE::NiAVObject* Bone(const RE::NiSkinInstance& skin, std::uint32_t index) const
+        {
+            const RE::NiAVObject* bone = skin.bones[index];
+            return bone && nodes_.contains(bone) ? bone : nullptr;
+        }
+
+        std::string_view BoneName(const RE::NiSkinInstance& skin, std::uint32_t index) const
+        {
+            const auto* bone = Bone(skin, index);
+            const char* text = bone ? bone->name.c_str() : nullptr;
+            return text ? text : "";
+        }
+
+    private:
+        std::unordered_set<const RE::NiAVObject*> nodes_;
+    };
+
     // True for a mesh that covers the torso. "BaseShape" is a common name, so gloves, boots and props are told apart by bones.
-    bool HasTorsoBones(RE::NiSkinInstance& skin)
+    bool HasTorsoBones(const RE::NiSkinInstance& skin, const LiveNodes* live = nullptr)
     {
         if (!skin.skinData || !skin.bones)
             return false;
         bool spine = false, lower = false;
         const auto count = skin.skinData->GetBoneCount();
         for (std::uint32_t i = 0; i < count; ++i) {
-            const char* text = skin.bones[i] ? skin.bones[i]->name.c_str() : nullptr;
-            const std::string_view name = text ? text : "";
+            const char* text = live || !skin.bones[i] ? nullptr : skin.bones[i]->name.c_str();
+            const std::string_view name = live ? live->BoneName(skin, i) : text ? text : "";
             spine |= name.starts_with("NPC Spine2");
             lower |= name.starts_with("NPC Pelvis") || name.find("Breast") != std::string_view::npos;
         }

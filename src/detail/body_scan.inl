@@ -84,8 +84,12 @@
                                     best->second.shapeName, bestPreferred, !Track().initialBodyBaselineConfirmed);
                 } else {
                     // Tells a user (and a bug report) what the unsupported body or outfit calls its shapes.
+                    // RaceMenu overlays only copy the body, and they can outlive its bones for a moment.
+                    const LiveNodes live(player);
                     for (const auto& [geometry, state] : Track().shapes) {
-                        if (state.skin && HasTorsoBones(*state.skin) && ShouldLogWarningOnce("no-body:" + state.shapeName))
+                        if (state.shapeName.find("Ovl") != std::string::npos)
+                            continue;
+                        if (state.skin && HasTorsoBones(*state.skin, &live) && ShouldLogWarningOnce("no-body:" + state.shapeName))
                             SKSE::log::info("[HCBF][BODY] no supported body shape worn; torso shape found: '{}' vertices={}",
                                             state.shapeName, state.vertices.size());
                     }

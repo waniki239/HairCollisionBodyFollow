@@ -93,6 +93,13 @@
         std::uint32_t rebuildRequestFailures = 0;
         std::int64_t rebuildLastRequestNs = 0;
         std::atomic_bool rebuildJobActive{false};
+        // When the newest rebuild request was handed to Papyrus; 0 once Papyrus has run it. Cleared on a VM thread.
+        std::atomic<std::int64_t> rebuildWaitingSinceNs{0};
+
+        // Status line (status_log.inl)
+        std::string statusCandidate;
+        std::string statusLogged;
+        std::int64_t statusSinceNs = 0;
     };
 
     const std::shared_ptr<ActorTrack> g_playerTrack = std::make_shared<ActorTrack>();

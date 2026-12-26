@@ -58,6 +58,7 @@
                 RefreshSelectedBodyIfNeeded()) {
                 UpdateRebuildTargets();
                 ProbeSelectedBodyChange();  // diagnostic, log-only
+                UpdateStatus(player);
                 return;
             }
 
@@ -92,6 +93,7 @@
             } else {
                 Track().initialPlayerScanComplete.store(false, std::memory_order_release);
             }
+            UpdateStatus(player);
         }
     }
 
@@ -177,6 +179,10 @@
         ResetRebuildTargets();
         Track().lastScanNs = 0;
         Track().emptyScans = 0;
+        Track().rebuildWaitingSinceNs.store(0, std::memory_order_release);
+        Track().statusCandidate.clear();
+        Track().statusLogged.clear();
+        Track().statusSinceNs = 0;
     }
 
     // Drops every piece of tracked state of every actor. UI-task thread only.

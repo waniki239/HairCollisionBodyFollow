@@ -27,6 +27,7 @@ INSTALL
 2. Upgrading from HCBF v0.2.x: reinstall official FSMP in place of the HCBF build of FSMP (hdtSMP64.dll).
    Upgrading from WeightBodyVertexProbe: delete WeightBodyVertexProbe.dll / .ini and Scripts\WBVPNative.pex.
 3. Start the game. Log: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log
+   Search it for [HCBF][STATUS]: one line says whether HCBF works, or why not.
    ("connected to FSMP Plugin API" and "physics rebuild requested" mean it works).
 Scripts\HCBFNative.pex is optional (a Papyrus hook some MODs may call); HCBF works without any MOD.
 
@@ -96,6 +97,7 @@ RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体�
 2. HCBF v0.2.x から更新する場合: HCBF 用の FSMP（hdtSMP64.dll）を、公式の FSMP に戻します。
    WeightBodyVertexProbe から更新する場合: WeightBodyVertexProbe.dll / .ini と Scripts\WBVPNative.pex を削除します。
 3. ゲームを起動します。ログ: Documents\My Games\Skyrim Special Edition\SKSE\HairCollisionBodyFollow.log
+   [HCBF][STATUS] で検索すると、動いているか、動かない理由が 1 行で分かります（英語）。
    「connected to FSMP Plugin API」と「physics rebuild requested」が出ていれば動作しています。
 Scripts\HCBFNative.pex は任意です（MOD から呼べる Papyrus の関数）。MOD が無くても HCBF は動きます。
 

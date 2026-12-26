@@ -57,6 +57,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "RE/O/ObjectTypeInfo.h"
+
 #include <cstring>
 #include <exception>
 #include <format>
@@ -1213,6 +1215,8 @@ namespace {
 
 #include "detail/hair_detect.inl"
 
+#include "detail/status_log.inl"
+
 #include "detail/body_lifecycle.inl"
 
 #include "detail/followers.inl"
@@ -1233,6 +1237,10 @@ namespace {
             if (const auto* tasks = SKSE::GetTaskInterface()) {
                 tasks->AddUITask([] { ResetBodyTracking("game load / new game"); });
             }
+            return;
+        }
+        if (fromSkse && message->type == SKSE::MessagingInterface::kDataLoaded) {
+            LogStartupStatus();
             return;
         }
         if (message->type != SKSE::MessagingInterface::kPostPostLoad)
