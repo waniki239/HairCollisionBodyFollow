@@ -75,6 +75,15 @@
         Track().armorChangedNs = SteadyNowNs();
     }
 
+    bool IsAttachedTo(const RE::NiAVObject* object, const RE::NiAVObject* root)
+    {
+        for (int depth = 0; object && depth < 256; ++depth, object = object->parent) {
+            if (object == root)
+                return true;
+        }
+        return false;
+    }
+
     // The outfit's current mesh in the Body's coordinates. Kept until the outfit changes.
     std::shared_ptr<const ArmorSurface> CurrentArmorSurface(RE::Actor* actor)
     {
@@ -83,31 +92,40 @@
         const auto startNs = SteadyNowNs();
         auto surface = std::make_shared<ArmorSurface>();
         std::string used, skipped;
+        std::uint32_t bones = 0, inTree = 0;
         const auto note = [](std::string& list, std::string_view name) { list += (list.empty() ? "'" : ", '") + std::string(name) + "'"; };
         if (!Track().armorSignature.empty()) {
             const LiveNodes live(actor);
+            const auto* root = actor->Get3D();
             for (const auto& geometry : WornArmorShapes(actor)) {
                 const std::string name = geometry->name.c_str();
                 const auto skin = geometry->GetGeometryRuntimeData().skinInstance;
                 if (!skin || !skin->skinData || !skin->bones)
                     continue;
-                // Parts that swing (capes, skirts) have no fixed shape. A bone that is gone must not be read at all.
+                // Parts that swing (capes, skirts) have no fixed shape. The names are read from the worn part itself, like those
+                // of the body and of wigs: LiveNodes did not find the bones of any armor in the first test (counted below).
+                if (!IsAttachedTo(geometry.get(), root)) {
+                    note(skipped, name + ": not attached");
+                    continue;
+                }
                 const auto count = skin->skinData->GetBoneCount();
                 std::uint32_t standard = 0;
-                bool gone = false;
                 for (std::uint32_t i = 0; i < count; ++i) {
-                    gone |= skin->bones[i] && !live.Bone(*skin, i);
-                    standard += IsStandardBone(live.BoneName(*skin, i));
+                    const char* text = skin->bones[i] ? skin->bones[i]->name.c_str() : nullptr;
+                    standard += text && IsStandardBone(text);
+                    inTree += live.Bone(*skin, i) != nullptr;
                 }
+                bones += count;
                 std::vector<Vec3> positions;
                 std::vector<Triangle> triangles;
-                if (!gone && standard * 2 > count) {
+                const bool fixed = standard * 2 > count;
+                if (fixed) {
                     SkinLockGuard lock(*skin);
                     if (auto* partition = skin->skinPartition.get(); CopyPositions(partition, positions, name))
                         triangles = ReadRebuildTriangles(*partition);
                 }
                 if (triangles.empty()) {
-                    note(skipped, name);
+                    note(skipped, std::format("{}: {} ({}/{} body bones, {} vertices)", name, fixed ? "unreadable" : "swings", standard, count, positions.size()));
                     continue;
                 }
                 if (const auto transform = MeshToBodyTransform(*skin))
@@ -119,8 +137,8 @@
                 note(used, name);
             }
         }
-        SKSE::log::info("[HCBF][ARMOR] outfit read: {} vertices, {} triangles, {:.1f} ms; used: {}; not used (swings or unreadable): {}",
-                        surface->positions.size(), surface->triangles.size(), (SteadyNowNs() - startNs) / 1.0e6,
+        SKSE::log::info("[HCBF][ARMOR] outfit read: {} vertices, {} triangles, {:.1f} ms, bones found in the actor {}/{}; used: {}; not used: {}",
+                        surface->positions.size(), surface->triangles.size(), (SteadyNowNs() - startNs) / 1.0e6, inTree, bones,
                         used.empty() ? "nothing" : used, skipped.empty() ? "nothing" : skipped);
         Track().armorSurface = std::move(surface);
         Track().armorSurfaceRevision = Track().armorRevision;
