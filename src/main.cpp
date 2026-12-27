@@ -1226,6 +1226,8 @@ namespace {
 
 #include "detail/body_change_probe.inl"
 
+#include "detail/deformed_memory.inl"
+
 #include "detail/collision_rebuild.inl"
 
 #include "detail/hair_detect.inl"
