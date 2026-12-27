@@ -59,6 +59,21 @@
         return "OK: the hair collision follows the body (" + names + ").";
     }
 
+    // Everything on the head and in the hair slots, for a report about hair without a usable collision mesh.
+    void LogHairShapes(RE::Actor* actor)
+    {
+        for (const auto& source : PlayerHairSources(actor)) {
+            std::string shapes;
+            for (auto* geometry : source.shapes) {
+                const auto* skin = SkinWithPartition(geometry);
+                shapes += (shapes.empty() ? "'" : ", '") + OriginalShapeName(source, geometry) + "' (" +
+                          std::to_string(skin ? skin->skinPartition->vertexCount : 0) + ")";
+            }
+            SKSE::log::info("[HCBF][DETECT] {}: shapes (vertices) {}; xml '{}'", source.wig ? "worn in a hair slot" : "on the head",
+                            shapes.empty() ? "none" : shapes, source.xmlKey);
+        }
+    }
+
     // Called at the end of every check of an actor (UI-task thread).
     void UpdateStatus(RE::Actor* actor)
     {
@@ -73,6 +88,8 @@
             return;
         Track().statusLogged = Track().statusCandidate;
         SKSE::log::info("[HCBF][STATUS] {}{}", IsPlayerTrack() ? "player: " : "", Track().statusLogged);
+        if (Track().rebuildTargets.empty())
+            LogHairShapes(actor);
         FlushLog();
     }
 
