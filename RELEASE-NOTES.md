@@ -9,6 +9,11 @@
 - Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
+## Changes in v0.6.3
+- Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
+  said `NOT WORKING: the SMP hair or wig has no body collision mesh`. The bug has been there since v0.3.0.
+- Checked in game on 1.6.1170: the same outfit change and body change fail with v0.6.2 and work with this version.
+
 ## Changes in v0.6.2
 - Fixed: on Skyrim 1.5.97, HCBF did nothing (`failed to register the FSMP message listener` in the log), because SKSE 2.0.x loads
   its DLL before the one of FSMP. The load order no longer matters. Thanks to the user who reported the cause and the solution.
