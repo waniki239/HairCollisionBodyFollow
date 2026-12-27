@@ -186,6 +186,8 @@
             Track().rebuildRanNs = 0;
         }
         Track().fullResetPending = false;
+        Track().followedHair.clear();
+        Track().lostHair.clear();
         Track().statusCandidate.clear();
         Track().statusLogged.clear();
         Track().statusSinceNs = 0;
@@ -214,26 +216,9 @@
         g_followerTracks.clear();
     }
 
-    // Searches the live tree under `root` for `target`. Walks downward only, so
-    // it never dereferences a stale parent pointer of a detached node.
     bool TreeContains(RE::NiAVObject* root, const RE::NiAVObject* target)
     {
-        std::vector<RE::NiAVObject*> stack{root};
-        std::size_t visited = 0;
-        while (!stack.empty() && visited++ < 100000) {
-            auto* object = stack.back();
-            stack.pop_back();
-            if (!object)
-                continue;
-            if (object == target)
-                return true;
-            if (auto* node = object->AsNode()) {
-                const auto& children = node->GetChildren();
-                for (std::size_t i = 0; i < ChildSlots(children); ++i)
-                    stack.push_back(children[i].get());
-            }
-        }
-        return false;
+        return WalkTree(root, [&](RE::NiAVObject* object) { return object == target; });
     }
 
     // True while the selected geometry is still part of the player's current 3D

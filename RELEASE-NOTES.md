@@ -7,6 +7,8 @@
   collision did not follow the body while such an outfit was worn.
 - New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
 - Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
+- The log warns (`[HCBF][CHECK]`) when a hair collision is on the character but not followed, and lists the shapes of the hair when
+  none can be used. `[HCBF][BODY]` lists the largest shapes of an unsupported body or outfit; since v0.6.1 it could be missing.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
 ## Changes in v0.6.3

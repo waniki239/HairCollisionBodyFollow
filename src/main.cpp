@@ -287,6 +287,8 @@ namespace {
 
 #include "detail/body_names.inl"
 
+#include "detail/scene_walk.inl"
+
     // Keep the supported target set explicit. Exact matching is intentional: unrelated FSMP bodies must never
     // enter the deformation pipeline merely because their names happen to contain "colWigMid" or "BDO".
     constexpr std::array<std::string_view, 9> kHairCollisionShapes{
@@ -294,14 +296,6 @@ namespace {
         "_HP2BcolWigFull", "_HP2BcolWigMid", "_HP2BcolWigMini",
         "_BDO_colHFullBDO", "_BDO_colHMidBDO", "_BDO_colHMiniBDO",
     };
-
-    // NiTArray::size() leaves out empty slots. After an outfit change a node can have some, and a loop up to size() then
-    // misses its last children.
-    template <class Children>
-    std::uint32_t ChildSlots(const Children& children)
-    {
-        return std::min<std::uint32_t>(children.free_idx(), children.capacity());
-    }
 
     bool IsListedHairCollisionShape(std::string_view name) noexcept
     {

@@ -89,11 +89,10 @@
     {
         std::vector<RE::BSGeometry*> out;
         if (auto* face = player->GetFaceNodeSkinned()) {
-            const auto& children = face->GetChildren();
-            for (std::size_t i = 0; i < ChildSlots(children); ++i) {
-                if (auto* geometry = children[i] ? children[i]->AsGeometry() : nullptr)
+            ForEachChild(*face, [&](RE::NiAVObject* child) {
+                if (auto* geometry = child->AsGeometry())
                     out.push_back(geometry);
-            }
+            });
         }
         return out;
     }
@@ -141,18 +140,13 @@
         return it->second;
     }
 
-    void CollectSkinnedShapes(RE::NiAVObject* object, std::vector<RE::BSGeometry*>& out, int depth = 0)
+    void CollectSkinnedShapes(RE::NiAVObject* root, std::vector<RE::BSGeometry*>& out)
     {
-        if (!object || depth > 64)
-            return;
-        if (auto* geometry = object->AsGeometry()) {
-            if (geometry->GetGeometryRuntimeData().skinInstance)
+        WalkTree(root, [&](RE::NiAVObject* object) {
+            if (auto* geometry = object->AsGeometry(); geometry && geometry->GetGeometryRuntimeData().skinInstance)
                 out.push_back(geometry);
-        } else if (auto* node = object->AsNode()) {
-            const auto& children = node->GetChildren();
-            for (std::size_t i = 0; i < ChildSlots(children); ++i)
-                CollectSkinnedShapes(children[i].get(), out, depth + 1);
-        }
+            return false;
+        });
     }
 
     std::vector<HairSource> PlayerWigs(RE::Actor* player)
@@ -511,5 +505,72 @@
         } catch (const std::exception& e) {
             SKSE::log::error("[HCBF][DETECT] unable to start the distance test: {}", e.what());
             finish(keys, {});
+        }
+    }
+
+    std::string ShapeList(const std::vector<RE::BSGeometry*>& shapes, std::size_t limit = 100)
+    {
+        std::string text;
+        for (std::size_t i = 0; i < shapes.size() && i < limit; ++i) {
+            const auto* skin = SkinWithPartition(shapes[i]);
+            text += (text.empty() ? "'" : ", '") + std::string(shapes[i]->name.c_str()) + "' (" +
+                    std::to_string(skin ? skin->skinPartition->vertexCount : 0) + ")";
+        }
+        return text.empty() ? "none" : text;
+    }
+
+    // Everything on the head and in the hair slots, for a report about hair that is not followed.
+    void LogHairShapes(RE::Actor* actor)
+    {
+        for (const auto& source : PlayerHairSources(actor))
+            SKSE::log::info("[HCBF][DETECT] {}: shapes (vertices) {}; xml '{}'", source.wig ? "worn in a hair slot" : "on the head",
+                            ShapeList(source.shapes), source.xmlKey);
+    }
+
+    // Tells a user (and a bug report) what an unsupported body or outfit calls its shapes. The body is among the largest ones.
+    // Reads no bones: a leftover mesh can still list bones that are gone.
+    void LogUnsupportedBody(RE::Actor* actor)
+    {
+        auto* biped = actor->GetActorRuntimeData().biped.get();
+        if (!biped)
+            return;
+        std::vector<RE::BSGeometry*> shapes;
+        CollectSkinnedShapes(biped->objects[RE::BIPED_OBJECTS::kBody].partClone.get(), shapes);
+        const auto vertices = [](RE::BSGeometry* geometry) {
+            const auto* skin = SkinWithPartition(geometry);
+            return skin ? skin->skinPartition->vertexCount : 0u;
+        };
+        std::stable_sort(shapes.begin(), shapes.end(), [&](auto* a, auto* b) { return vertices(a) > vertices(b); });
+        const auto list = ShapeList(shapes, 8);
+        if (!shapes.empty() && ShouldLogWarningOnce("no-body:" + list))
+            SKSE::log::info("[HCBF][BODY] no supported body shape worn; largest shapes in the body slot (vertices): {}", list);
+    }
+
+    constexpr std::int64_t kLostHairNs = 5'000'000'000;
+
+    // Safety net: a collision mesh that is known to HCBF or was followed before is on the character, but is not followed now.
+    // Compares what the head and the hair slots hold with the targets, whatever the reason for the difference.
+    void CheckLostHair(RE::Actor* actor)
+    {
+        std::string lost;
+        for (const auto& target : Track().rebuildTargets)
+            Track().followedHair.insert(target.geometry->name.c_str());
+        for (const auto& source : PlayerHairSources(actor)) {
+            for (auto* geometry : source.shapes) {
+                const std::string name = geometry->name.c_str();
+                if (IsExcludedHairShape(name) || (!Track().followedHair.contains(name) && !IsListedHairCollisionShape(name)) ||
+                    std::any_of(Track().rebuildTargets.begin(), Track().rebuildTargets.end(),
+                        [&](const RebuildTarget& target) { return target.geometry.get() == geometry; }))
+                    continue;
+                lost = name;
+            }
+        }
+        const auto now = SteadyNowNs();
+        if (lost != Track().lostHair) {
+            Track().lostHair = std::move(lost);
+            Track().lostHairSinceNs = now;
+        } else if (!lost.empty() && now - Track().lostHairSinceNs >= kLostHairNs && ShouldLogWarningOnce("lost-hair:" + Track().logName + lost)) {
+            SKSE::log::warn("[HCBF][CHECK] '{}' is on the character but is not followed. This should not happen; please report it with this log.", lost);
+            LogHairShapes(actor);
         }
     }

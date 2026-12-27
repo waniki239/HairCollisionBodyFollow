@@ -3,7 +3,7 @@
 手元で実行する場合: "x64 Native Tools Command Prompt for VS" でこのフォルダに移動し、build-and-run-test.bat を実行します。
 最後に "RESULT: all checks passed" が出れば成功です。
 
-プラグインと同じソース（src\detail の body_names / mesh_types / mesh_math / spatial_grid / collision_fit / body_mapping）を使い、
+プラグインと同じソース（src\detail の body_names / scene_walk / mesh_types / mesh_math / spatial_grid / collision_fit / body_mapping）を使い、
 人工の胴体で次のことを確認します。
 - 対応する体の形状名だけを体と見なす
 - 体形が変わると、その体形に合わせて作ったコリジョンと同じ位置になる
@@ -11,5 +11,6 @@
 - 別の髪を使っている間に体形が変わっても、体の一部だけの衣装を挟んでも、正しい位置に戻る
 - 別の体形用のコリジョンは体に合わせ、合っているものは変えない
 - 壊れたデータは受け付けない
+- 着替えや髪型の変更で、メッシュの並びに空きができたり入れ替わったりしても、体と髪を見つけられる（偽物のキャラを使用）
 
-ゲームや FSMP とのやり取り（メッシュの検出・書き込み・物理の作り直し）は対象外です。
+ゲームや FSMP とのやり取り（髪のコリジョンかどうかの判定・書き込み・物理の作り直し）は対象外です。

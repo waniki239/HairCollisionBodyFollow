@@ -56,6 +56,7 @@ namespace {
     }
 
 #include "../../src/detail/body_names.inl"
+#include "../../src/detail/scene_walk.inl"
 #include "../../src/detail/mesh_types.inl"
 #include "../../src/detail/mesh_math.inl"
 #include "../../src/detail/spatial_grid.inl"
@@ -480,8 +481,129 @@ static void TestBodyNames()
     g_runtimeOptions.extraBodyShapes.clear();
 }
 
+// Stand-ins for the game's nodes. The child array behaves like the game's: size() leaves out empty slots, and taking a child
+// out leaves its slot empty until something new is attached.
+struct FakeObject;
+struct FakeNode;
+
+struct FakeChildren {
+    std::vector<std::shared_ptr<FakeObject>> slots;
+    std::uint16_t used{0};  // slots in use, empty ones included
+    std::uint16_t capacity() const { return static_cast<std::uint16_t>(slots.size()); }
+    std::uint16_t free_idx() const { return used; }
+    std::uint16_t size() const { return static_cast<std::uint16_t>(std::count_if(slots.begin(), slots.end(), [](const auto& s) { return s != nullptr; })); }
+    const std::shared_ptr<FakeObject>& operator[](std::uint32_t i) const { return slots.at(i); }
+};
+
+struct FakeObject {
+    explicit FakeObject(std::string text) : name(std::move(text)) {}
+    virtual ~FakeObject() = default;
+    virtual FakeNode* AsNode() { return nullptr; }
+    std::string name;
+};
+
+struct FakeNode : FakeObject {
+    using FakeObject::FakeObject;
+    FakeNode* AsNode() override { return this; }
+    const FakeChildren& GetChildren() const { return children; }
+    std::shared_ptr<FakeObject> Attach(std::shared_ptr<FakeObject> child, bool firstFree = true)
+    {
+        for (std::uint16_t i = 0; firstFree && i < children.used; ++i)
+            if (!children.slots[i])
+                return children.slots[i] = child;
+        if (children.used == children.slots.size())
+            children.slots.resize(children.slots.size() + 4);  // room to spare, as in the game
+        return children.slots[children.used++] = child;
+    }
+    void Detach(const std::string& child)
+    {
+        for (auto& slot : children.slots)
+            if (slot && slot->name == child) {
+                slot.reset();
+                return;
+            }
+    }
+    FakeChildren children;
+};
+
+static std::vector<FakeObject*> Find(FakeObject* root, const std::string& name)
+{
+    std::vector<FakeObject*> out;
+    WalkTree(root, [&](FakeObject* object) {
+        if (object->name == name)
+            out.push_back(object);
+        return false;
+    });
+    return out;
+}
+
+// Finding the meshes of a character while it changes clothes and hair.
+static void TestSearch()
+{
+    std::printf("finding meshes on a character\n");
+    const auto shape = [](const char* name) { return std::make_shared<FakeObject>(name); };
+    FakeNode root("root");
+    const auto skeleton = std::make_shared<FakeNode>("skeleton");
+    const auto bone = std::make_shared<FakeNode>("bone");
+    skeleton->Attach(bone);
+    bone->Attach(shape("amulet"));
+    root.Attach(skeleton);
+    for (const char* name : {"boots", "gloves", "3BA", "plate"})
+        root.Attach(shape(name));
+    const auto face = std::make_shared<FakeNode>("face");
+    face->Attach(shape("hair"));
+    face->Attach(shape("collision"));
+    root.Attach(face);
+    const auto count = [&](const char* name) { return Find(&root, name).size(); };
+    CHECK(count("3BA") == 1 && count("collision") == 1 && count("amulet") == 1 && count("root") == 1, "at the start");
+
+    // The bug of v0.3.0 to v0.6.2: taking clothes off leaves empty slots, and the head comes after them.
+    root.Detach("boots");
+    root.Detach("gloves");
+    CHECK(root.children.size() < root.children.free_idx(), "the test needs an empty slot");
+    CHECK(count("collision") == 1 && count("hair") == 1 && count("3BA") == 1, "behind empty slots");
+
+    // Another outfit: the new body is another object with the same name, in any slot.
+    const auto* oldBody = Find(&root, "3BA").at(0);
+    const auto keep = root.children;  // keeps the old one alive, so that its address is not used again
+    root.Detach("3BA");
+    CHECK(count("3BA") == 0, "body taken off");
+    root.Attach(shape("3BA"));
+    CHECK(count("3BA") == 1 && Find(&root, "3BA").at(0) != oldBody, "new body");
+    root.Attach(shape("3BA"), false);
+    CHECK(count("3BA") == 2, "two bodies during a change");
+
+    // The hair goes and comes back, also inside a head with an empty slot.
+    face->Detach("hair");
+    CHECK(count("collision") == 1, "first shape of the head gone");
+    face->Detach("collision");
+    CHECK(count("collision") == 0, "hair taken off");
+    face->Attach(shape("collision"));
+    CHECK(count("collision") == 1, "hair is back");
+    root.Detach("face");
+    CHECK(count("collision") == 0, "head taken off");
+    root.Attach(face);
+    CHECK(count("collision") == 1, "head is back");
+
+    // Parents first, children in order, and the walk stops when asked to.
+    FakeNode small("a");
+    const auto inner = std::make_shared<FakeNode>("b");
+    inner->Attach(shape("c"));
+    small.Attach(inner);
+    small.Attach(shape("d"));
+    std::string order;
+    CHECK(!WalkTree<FakeObject>(&small, [&](FakeObject* o) { order += o->name; return false; }), "walked to the end");
+    CHECK(order == "abcd", "order %s", order.c_str());
+    order.clear();
+    CHECK(WalkTree<FakeObject>(&small, [&](FakeObject* o) { order += o->name; return o->name == "c"; }) && order == "abc", "stopped at %s", order.c_str());
+    CHECK(!WalkTree<FakeObject>(nullptr, [](FakeObject*) { return true; }), "no character");
+    FakeNode empty("empty");
+    CHECK(Find(&empty, "empty").size() == 1, "node without children");
+}
+
 int main()
 {
+    TestSearch();
     TestBodyNames();
     TestClosestPoint();
     TestFollowsBody();

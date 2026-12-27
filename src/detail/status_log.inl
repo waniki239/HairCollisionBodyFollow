@@ -73,6 +73,8 @@
             return;
         Track().statusLogged = Track().statusCandidate;
         SKSE::log::info("[HCBF][STATUS] {}{}", IsPlayerTrack() ? "player: " : "", Track().statusLogged);
+        if (Track().rebuildTargets.empty())
+            LogHairShapes(actor);
         FlushLog();
     }
 
