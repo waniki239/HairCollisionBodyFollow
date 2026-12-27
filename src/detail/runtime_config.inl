@@ -88,7 +88,11 @@
                              << "; Experimental: also follow BHUNP, i.e. a body shape named \"BaseShape\". 3BA is used first when both are worn.\n"
                              << "; 0: only 3BA.\n"
                              << "[Body]\n"
-                             << "BHUNP=1\n\n"
+                             << "BHUNP=1\n"
+                             << "; Shapes: further body shape names separated by commas, for a body or outfit that is based on one of the supported bodies but\n"
+                             << "; names it differently. See [HCBF][BODY] in the log for the name. A number at the end of a known name (\"3BA1\") needs no entry.\n"
+                             << "Shapes=\n"
+                             << "\n"
                              << "; Body collision meshes of the player's hair are found automatically (bones, FSMP XML, distance to the body).\n"
                              << "; AutoDetect=0: only HP2, HP2B, BDO, KS Hairdos SMP and the names in Include.\n"
                              << "; Include / Exclude: shape names separated by commas, e.g. Exclude=collision body. See [HCBF][DETECT] in the log.\n"
@@ -177,6 +181,8 @@
                         // keep the default
                     }
                 }
+                else if (inBodySection && key == "shapes")
+                    g_runtimeOptions.extraBodyShapes = ParseNameList(line.substr(equals + 1));
                 else if (inHairSection && key == "autodetect")
                     g_runtimeOptions.autoDetectHair = ParseBoolean(line.substr(equals + 1), true);
                 else if (inHairSection && key == "fittobody")
@@ -209,10 +215,10 @@
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} wigs={} followers={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} extraBodyShapes={} wigs={} followers={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
                             g_runtimeOptions.rebuildMappingOnWiderRestBody,
-                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp, g_runtimeOptions.followWigs,
+                            g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp, g_runtimeOptions.extraBodyShapes.size(), g_runtimeOptions.followWigs,
                             g_runtimeOptions.followFollowers ? g_runtimeOptions.maxFollowers : 0u,
                             g_configPath.string());
         } catch (const std::exception& e) {

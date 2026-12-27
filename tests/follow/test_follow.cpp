@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -45,6 +46,8 @@ namespace {
         bool rebuildMappingOnWiderRestBody{true};
         bool fitHairToBody{true};
         bool diagnosticsEnabled{true};
+        bool supportBhunp{true};
+        std::vector<std::string> extraBodyShapes;
     } g_runtimeOptions;
 
     std::int64_t SteadyNowNs()
@@ -52,6 +55,7 @@ namespace {
         return std::chrono::steady_clock::now().time_since_epoch().count();
     }
 
+#include "../../src/detail/body_names.inl"
 #include "../../src/detail/mesh_types.inl"
 #include "../../src/detail/mesh_math.inl"
 #include "../../src/detail/spatial_grid.inl"
@@ -458,8 +462,27 @@ static void TestBadInput()
     CHECK(!mapping.anchorsRefreshedForRemap, "incomplete anchors must not be reused");
 }
 
+static void TestBodyNames()
+{
+    std::printf("body shape names\n");
+    for (const auto name : {"3BA", "3BA1", "3BA12", "Softbody", "Softbody2", "GTC", "BaseShape", "BaseShape1"})
+        CHECK(IsBodyShape(name), "%s", name);
+    for (const auto name : {"", "1", "3", "3B", "3BA_Vagina", "3BA_Anus", "3BA 1", "Body [Ovl0]", "Body [SOvl0]", "BaseShapeVagina2", "Hands", "Feet",
+                            "body_brs", "VirtualHairCollision_2", "CK_FemCol_Body", "colWigMid", "3ba"})
+        CHECK(!IsBodyShape(name), "%s", name);
+    // An exact name wins when both are worn.
+    CHECK(IsPrimaryBodyShape("3BA") && !IsPrimaryBodyShape("3BA1") && !IsPrimaryBodyShape("BaseShape"), "priority");
+    g_runtimeOptions.supportBhunp = false;
+    CHECK(!IsBodyShape("BaseShape") && !IsBodyShape("BaseShape1") && IsBodyShape("3BA1"), "BHUNP=0");
+    g_runtimeOptions.extraBodyShapes = {"my body", "baseshape"};
+    CHECK(IsBodyShape("My Body") && IsBodyShape("BaseShape") && !IsBodyShape("My Body2") && !IsBodyShape("My"), "Shapes=");
+    g_runtimeOptions.supportBhunp = true;
+    g_runtimeOptions.extraBodyShapes.clear();
+}
+
 int main()
 {
+    TestBodyNames();
     TestClosestPoint();
     TestFollowsBody();
     TestNoDrift();

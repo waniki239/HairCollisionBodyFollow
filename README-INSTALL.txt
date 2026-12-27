@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.6.3
+HairCollisionBodyFollow (HCBF) v0.7.0
 ======================================
 
 [English]
@@ -44,6 +44,8 @@ SETTINGS (HairCollisionBodyFollow.ini)
 [Hair] AutoDetect=1, Include=, Exclude=   the collision mesh is found automatically; names can be added or excluded
 [Hair] Wigs=1   0 = only the hair chosen in RaceMenu
 [Hair] FitToBody=1   0 = keep a collision mesh that was made larger on purpose (e.g. for thick outfits)
+[Body] Shapes=          further body shape names, separated by commas, for a body or outfit that is based on a supported body
+                        but names it differently. [HCBF][BODY] in the log shows the name.
 [Followers] Enabled=1   0 = only the player
 [Followers] Max=4   how many followers are handled at once (0-20)
 [FSMP] RebuildDelayMs=400   how long (ms) the body must stay unchanged before the physics is rebuilt
@@ -58,7 +60,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Followers count when the game marks them as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in [Body] Shapes.
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
@@ -117,6 +119,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
 [Hair] AutoDetect=1、Include=、Exclude=   コリジョンは自動で見つけます。形状名の追加と除外もできます
 [Hair] Wigs=1   0 = RaceMenu で選んだ髪だけを対象にする
 [Hair] FitToBody=1   0 = 厚い衣装用などにわざと大きく作ったコリジョンを、そのまま使う
+[Body] Shapes=          対応する体を元にしていて、形状名だけが違う体や防具の名前（カンマ区切り）。名前はログの [HCBF][BODY] で分かります。
 [Followers] Enabled=1   0 = プレイヤーだけを対象にする
 [Followers] Max=4   同時に対応するフォロワーの人数（0〜20）
 [FSMP] RebuildDelayMs=400   体型の変化が落ち着いてから物理を作り直すまでの時間（ミリ秒）
@@ -130,7 +133,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - フォロワーは、ゲームが「プレイヤーの仲間」と扱っている人が対象です。独自の仕組みを持つフォロワーは対象にならない場合があります。
-- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」、GT SOFTBODY は「Softbody」か「GTC」）である必要があります。
+- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」、GT SOFTBODY は「Softbody」か「GTC」。後ろに数字が付いていても可）であるか、[Body] Shapes に書いてある必要があります。
 - 顔ファイルに焼き込まれた髪は、座る・かがむなどのポーズに追従しない場合があります。
 - DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
   Exclude= に形状名を書く）。

@@ -260,6 +260,8 @@ namespace {
         std::uint32_t rebuildDelayMs{400};
         // [Body] BHUNP: experimental, also follow a body shape named "BaseShape".
         bool supportBhunp{true};
+        // [Body] Shapes: further body shape names, in lower case.
+        std::vector<std::string> extraBodyShapes;
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
@@ -283,25 +285,7 @@ namespace {
     bool g_bodyInitialDumped{false};
     bool g_targetHairInitialDumped{false};
 
-    constexpr std::string_view kBhunpBodyShape = "BaseShape";
-
-    bool IsPrimaryBodyShape(const std::string& name);
-
-    bool IsBodyShape(const std::string& name)
-    {
-        // Exact names only: RaceMenu overlay aliases such as "Body [Ovl0]" and "Body [SOvl0]" are
-        // not deformation sources, even when they are encountered earlier in the player tree.
-        // "BaseShape" (BHUNP, experimental) also has to pass HasTorsoBones, see InspectGeometry.
-        return IsPrimaryBodyShape(name) || (g_runtimeOptions.supportBhunp && name == kBhunpBodyShape);
-    }
-
-    bool IsPrimaryBodyShape(const std::string& name)
-    {
-        // These win over the generic BHUNP name when both are worn.
-        // "Softbody" and "GTC" (Ultra) are the body of GT SOFTBODY. Its unmorphed surface is that of 3BA (or of BHUNP, in the
-        // version for BHUNP) and it moves by bones only, so it is followed like 3BA. Dents and jiggle are not followed.
-        return name == "3BA" || name == "Softbody" || name == "GTC";
-    }
+#include "detail/body_names.inl"
 
     // Keep the supported target set explicit. Exact matching is intentional: unrelated FSMP bodies must never
     // enter the deformation pipeline merely because their names happen to contain "colWigMid" or "BDO".

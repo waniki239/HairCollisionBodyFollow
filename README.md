@@ -19,7 +19,8 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 - Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170. A user reported that it runs on 1.5.97;
   other SE / AE versions should work but are untested.
   VR is not supported.
-- 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. UBE, plain CBBE and male bodies are not supported.
+- 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. Plain CBBE and male bodies are
+  not supported. UBE is not supported officially: its body uses the name of BHUNP and may work, but nobody has confirmed it.
 - GT SOFTBODY (152103) is supported experimentally. The hair collides with the shape the body has after presets, weight or outfit
   changes, as it does with 3BA. Jiggle and dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
@@ -47,7 +48,8 @@ Enabled=0                  ; 1 = detailed logs and CSV exports (restart the game
 [Mapping]
 RebuildOnWiderRestBody=1
 [Body]
-BHUNP=1                    ; experimental; 0 = only 3BA
+BHUNP=1                    ; experimental; 0 = without "BaseShape"
+Shapes=                    ; further body shape names, separated by commas
 [BodyChange]
 ProbeIntervalMs=1000       ; diagnostics only
 ConfirmWithoutNotify=1
@@ -76,7 +78,7 @@ Lines about a follower start with `<name>`.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
 - Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in `[Body] Shapes`.
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.

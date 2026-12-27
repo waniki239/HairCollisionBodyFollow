@@ -1,9 +1,13 @@
-# HairCollisionBodyFollow (HCBF) v0.6.3
+# HairCollisionBodyFollow (HCBF) v0.7.0
 
-## Changes in v0.6.3
+## Changes in v0.7.0
 - Experimental: the body of GT SOFTBODY is followed like 3BA (shapes `Softbody` and `GTC`), so SMP hair made for 3BA collides with
   the current body shape. Jiggle and dents of the soft body are not followed. Checked against its meshes, not tested in game yet.
-- Documentation corrected, use of AI stated in the README, and an automatic test of the NIF reader added.
+- Outfits whose body is named with a number at the end, such as `3BA1` or `BaseShape1`, are followed too. Until now the hair
+  collision did not follow the body while such an outfit was worn.
+- New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
+- Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
+- Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
 ## Changes in v0.6.2
 - Fixed: on Skyrim 1.5.97, HCBF did nothing (`failed to register the FSMP message listener` in the log), because SKSE 2.0.x loads
@@ -58,7 +62,7 @@
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
 ## Upgrading from v0.4.x, v0.5.0 or v0.6.x
-Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on.
+Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on and `Shapes` is empty.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).
@@ -80,7 +84,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
 - Followers with their own framework may not be recognised, if the game does not mark them as teammates.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in `[Body] Shapes`.
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 

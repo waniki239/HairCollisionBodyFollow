@@ -123,7 +123,7 @@
             LogTransformChain(geometry, shapeName);
         }
         const bool isNewShape = it == Track().shapes.end();
-        if (isNewShape && shapeName == kBhunpBodyShape && IsBodyShape(shapeName) && !HasTorsoBones(*skin))
+        if (isNewShape && IsBodyShape(shapeName) && !IsPrimaryBodyShape(shapeName) && !HasTorsoBones(*skin))
             return;
         if (!isNewShape) {
             it->second.geometry = geometry;
