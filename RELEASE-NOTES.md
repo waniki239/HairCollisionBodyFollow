@@ -13,6 +13,10 @@
   need a restart of the game.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
+## Changes in v0.6.4
+- Fixed hair chosen in RaceMenu that stretched more and more, froze and snapped when another plugin replaced its collision mesh
+  after each physics rebuild (reported with FSMP 4.2.x beta).
+
 ## Changes in v0.6.3
 - Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
   said `NOT WORKING: the SMP hair or wig has no body collision mesh`. The bug has been there since v0.3.0.

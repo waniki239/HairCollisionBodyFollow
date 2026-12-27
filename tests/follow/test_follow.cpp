@@ -63,6 +63,7 @@ namespace {
 #include "../../src/detail/collision_fit.inl"
     void DumpFsmpMappingCsv(const FsmpBaselineCapture&, const BodyDeformationSnapshot&, const FsmpMappingSnapshot&) {}
 #include "../../src/detail/body_mapping.inl"
+#include "../../src/detail/deformed_memory.inl"
 }
 
 static int g_failures = 0;
@@ -601,8 +602,67 @@ static void TestSearch()
     CHECK(Find(&empty, "empty").size() == 1, "node without children");
 }
 
+// A plugin replaces the mesh by a copy after every rebuild (reported with v0.6.3): the shape must not drift.
+static void TestCopiedMesh()
+{
+    std::printf("copied collision mesh\n");
+    const auto authored = Build(kRest, 24, 20).positions;
+    const auto deform = [](std::vector<Vec3> positions) {
+        for (auto& p : positions)
+            p = {p.x * 1.2f, p.y * 1.2f, p.z + 1.0f};
+        return positions;
+    };
+    const auto cycles = [&](bool remember) {
+        DeformedMeshMemory memory;
+        auto mesh = authored;
+        int rebuilds = 0;
+        for (int i = 0; i < 10; ++i) {
+            const auto* known = remember ? memory.Authored("player|hair", mesh) : nullptr;
+            const auto start = known ? *known : mesh;
+            const auto result = deform(start);
+            float delta = 0.0f;
+            for (std::size_t v = 0; v < result.size(); ++v)
+                delta = std::max(delta, LengthSquared(Subtract(result[v], mesh[v])));
+            if (delta < 0.0001f)
+                continue;
+            memory.Remember("player|hair", start, result);
+            mesh = result;  // the copy holds what was written
+            ++rebuilds;
+        }
+        float drift = 0.0f;
+        const auto expected = deform(authored);
+        for (std::size_t v = 0; v < mesh.size(); ++v)
+            drift = std::max(drift, std::sqrt(LengthSquared(Subtract(mesh[v], expected[v]))));
+        return std::pair{rebuilds, drift};
+    };
+    const auto [rebuilds, drift] = cycles(true);
+    CHECK(rebuilds == 1 && drift < 0.001f, "rebuilds %d drift %.3f", rebuilds, drift);
+    const auto [without, stretched] = cycles(false);
+    CHECK(without == 10 && stretched > 5.0f, "the test must show the bug: %d %.3f", without, stretched);
+
+    DeformedMeshMemory memory;
+    const auto first = deform(authored);
+    memory.Remember("player|hair", authored, first);
+    CHECK(!memory.Authored("other|hair", first), "another actor");
+    CHECK(!memory.Authored("player|hair", authored), "the authored mesh itself is not a result");
+    for (int i = 0; i < 3; ++i) {
+        auto later = first;
+        for (auto& p : later)
+            p.z += static_cast<float>(i + 1);
+        memory.Remember("player|hair", authored, later);
+    }
+    CHECK(memory.Authored("player|hair", first), "a copy of an earlier shape");
+    for (int i = 0; i < 40; ++i) {
+        auto other = authored;
+        other[0].x += static_cast<float>(i + 1);
+        memory.Remember("player|hair", other, deform(other));
+    }
+    CHECK(!memory.Authored("player|hair", first), "old entries are dropped");
+}
+
 int main()
 {
+    TestCopiedMesh();
     TestSearch();
     TestBodyNames();
     TestClosestPoint();
