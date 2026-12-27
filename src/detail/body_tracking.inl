@@ -48,7 +48,7 @@
                 if (!node || !nodes_.insert(node).second)
                     continue;
                 const auto& children = node->GetChildren();
-                for (std::size_t i = 0; i < children.size(); ++i)
+                for (std::size_t i = 0; i < ChildSlots(children); ++i)
                     stack.push_back(children[i].get());
             }
         }

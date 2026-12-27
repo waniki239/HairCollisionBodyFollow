@@ -90,7 +90,7 @@
         std::vector<RE::BSGeometry*> out;
         if (auto* face = player->GetFaceNodeSkinned()) {
             const auto& children = face->GetChildren();
-            for (std::size_t i = 0; i < children.size(); ++i) {
+            for (std::size_t i = 0; i < ChildSlots(children); ++i) {
                 if (auto* geometry = children[i] ? children[i]->AsGeometry() : nullptr)
                     out.push_back(geometry);
             }
@@ -150,7 +150,7 @@
                 out.push_back(geometry);
         } else if (auto* node = object->AsNode()) {
             const auto& children = node->GetChildren();
-            for (std::size_t i = 0; i < children.size(); ++i)
+            for (std::size_t i = 0; i < ChildSlots(children); ++i)
                 CollectSkinnedShapes(children[i].get(), out, depth + 1);
         }
     }
@@ -292,7 +292,8 @@
                 const std::string name = OriginalShapeName(source, geometry);
                 if (name.empty() || IsExcludedHairShape(name) || std::find(out.begin(), out.end(), geometry) != out.end())
                     continue;
-                bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || IsKsCollisionName(name);
+                bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || IsKsCollisionName(name) ||
+                           (!source.wig && IsListedHairCollisionShape(name));
                 if (!use && g_runtimeOptions.autoDetectHair) {
                     if (const auto* skin = SkinWithPartition(geometry)) {
                         const auto it = Track().hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
