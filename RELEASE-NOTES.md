@@ -1,4 +1,9 @@
-# HairCollisionBodyFollow (HCBF) v0.6.2
+# HairCollisionBodyFollow (HCBF) v0.6.3
+
+## Changes in v0.6.3
+- Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
+  said `NOT WORKING: the SMP hair or wig has no body collision mesh`. The bug has been there since v0.3.0.
+- Checked in game on 1.6.1170: the same outfit change and body change fail with v0.6.2 and work with this version.
 
 ## Changes in v0.6.2
 - Fixed: on Skyrim 1.5.97, HCBF did nothing (`failed to register the FSMP message listener` in the log), because SKSE 2.0.x loads
