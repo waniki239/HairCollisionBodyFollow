@@ -229,7 +229,7 @@
                 return true;
             if (auto* node = object->AsNode()) {
                 const auto& children = node->GetChildren();
-                for (std::size_t i = 0; i < children.size(); ++i)
+                for (std::size_t i = 0; i < ChildSlots(children); ++i)
                     stack.push_back(children[i].get());
             }
         }

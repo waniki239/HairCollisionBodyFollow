@@ -1,4 +1,4 @@
-HairCollisionBodyFollow (HCBF) v0.6.2
+HairCollisionBodyFollow (HCBF) v0.6.3
 ======================================
 
 [English]
