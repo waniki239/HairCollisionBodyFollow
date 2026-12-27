@@ -9,6 +9,8 @@
 - Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
 - The log warns (`[HCBF][CHECK]`) when a hair collision is on the character but not followed, and lists the shapes of the hair when
   none can be used. `[HCBF][BODY]` lists the largest shapes of an unsupported body or outfit; since v0.6.1 it could be missing.
+- Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
+  need a restart of the game.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
 ## Changes in v0.6.3

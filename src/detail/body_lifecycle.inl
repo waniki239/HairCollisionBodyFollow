@@ -186,6 +186,7 @@
             Track().rebuildRanNs = 0;
         }
         Track().fullResetPending = false;
+        Track().hairDetections.clear();  // a running distance test drops its result, see DetectHairCollisions
         Track().followedHair.clear();
         Track().lostHair.clear();
         Track().statusCandidate.clear();

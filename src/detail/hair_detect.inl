@@ -60,10 +60,21 @@
         return xmlKey + name + "#" + std::to_string(vertexCount);
     }
 
-    RE::NiSkinInstance* SkinWithPartition(RE::BSGeometry* geometry)
+    // RaceMenu can swap the partition while HCBF looks at it, so it is only read under the lock both use, and kept alive.
+    RE::NiPointer<RE::NiSkinPartition> SkinPartitionOf(RE::NiSkinInstance& skin)
     {
-        auto* skin = geometry->GetGeometryRuntimeData().skinInstance.get();
-        return skin && skin->skinData && skin->bones && skin->skinPartition ? skin : nullptr;
+        SkinLockGuard lock(skin);
+        return skin.skinPartition;
+    }
+
+    // Shape-wide vertex count, 0 for a shape without a usable skin.
+    std::uint32_t SkinVertexCount(RE::BSGeometry* geometry)
+    {
+        const auto skin = geometry->GetGeometryRuntimeData().skinInstance;
+        if (!skin || !skin->skinData || !skin->bones)
+            return 0;
+        const auto partition = SkinPartitionOf(*skin);
+        return partition ? partition->vertexCount : 0;
     }
 
     // The hair chosen in RaceMenu, or one worn piece of equipment.
@@ -289,8 +300,8 @@
                 bool use = ContainsName(g_runtimeOptions.includedHairShapes, name) || IsKsCollisionName(name) ||
                            (!source.wig && IsListedHairCollisionShape(name));
                 if (!use && g_runtimeOptions.autoDetectHair) {
-                    if (const auto* skin = SkinWithPartition(geometry)) {
-                        const auto it = Track().hairDetections.find(HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount));
+                    if (const auto vertexCount = SkinVertexCount(geometry)) {
+                        const auto it = Track().hairDetections.find(HairDetectionKey(source.xmlKey, name, vertexCount));
                         use = it != Track().hairDetections.end() && it->second.verdict == HairVerdict::kAccepted;
                     }
                 }
@@ -385,7 +396,8 @@
         auto bodyGuard = Track().bodySnapshot.acquire();
         if (!bodyGuard || bodyGuard->baseline.empty() || bodyGuard->triangles.empty())
             return;
-        const auto bodyVertices = bodyGuard->baseline.size();
+        const auto bodyGeneration = bodyGuard->generation;
+        const auto epoch = bodyGuard->trackingEpoch;
 
         std::vector<HairCandidate> candidates;
         for (const auto& source : PlayerHairSources(player)) {
@@ -393,17 +405,18 @@
             bool xmlRead = false, xmlFound = false;
             for (auto* geometry : source.shapes) {
                 const std::string name = OriginalShapeName(source, geometry);
-                auto* skin = SkinWithPartition(geometry);
-                if (name.empty() || !skin || IsListedHairCollisionShape(name) || IsKsCollisionName(name) ||
+                const auto vertexCount = SkinVertexCount(geometry);
+                if (name.empty() || vertexCount == 0 || IsListedHairCollisionShape(name) || IsKsCollisionName(name) ||
                     IsExcludedHairShape(name) || ContainsName(g_runtimeOptions.includedHairShapes, name))
                     continue;
-                const auto key = HairDetectionKey(source.xmlKey, name, skin->skinPartition->vertexCount);
+                const auto skin = geometry->GetGeometryRuntimeData().skinInstance;
+                const auto key = HairDetectionKey(source.xmlKey, name, vertexCount);
                 if (const auto it = Track().hairDetections.find(key); it != Track().hairDetections.end() &&
-                    !(it->second.verdict == HairVerdict::kTooFar && it->second.bodyVertices != bodyVertices))
+                    !(it->second.verdict == HairVerdict::kTooFar && it->second.bodyGeneration != bodyGeneration))
                     continue;
 
                 auto& detection = Track().hairDetections[key];
-                detection = {HairVerdict::kRejected, bodyVertices};
+                detection = {HairVerdict::kRejected, bodyGeneration};
                 const auto boneCount = skin->skinData->GetBoneCount();
                 std::uint32_t bodyBones = 0;
                 for (std::uint32_t i = 0; i < boneCount; ++i)
@@ -436,20 +449,21 @@
                 std::vector<Vec3> positions;
                 // A mesh HCBF has already deformed is judged by its authored positions.
                 const auto target = std::find_if(Track().rebuildTargets.begin(), Track().rebuildTargets.end(), [&](const RebuildTarget& t) {
-                    return t.geometry.get() == geometry && t.skin.get() == skin && t.capture;
+                    return t.geometry.get() == geometry && t.skin == skin && t.capture;
                 });
                 if (target != Track().rebuildTargets.end()) {
                     positions = target->capture->positions;
                 } else {
                     std::vector<Triangle> triangles;
                     {
+                        const auto partition = SkinPartitionOf(*skin);
                         RebuildMeshLock lock(geometry, *skin);
-                        if (!ReadRebuildPositions(geometry, skin->skinPartition.get(), positions)) {
+                        if (!ReadRebuildPositions(geometry, partition.get(), positions)) {
                             SKSE::log::warn("[HCBF][DETECT] shape='{}' has an unexpected vertex layout, ignored", name);
                             continue;
                         }
                         if (source.wig)
-                            triangles = ReadRebuildTriangles(*skin->skinPartition);
+                            triangles = ReadRebuildTriangles(*partition);
                     }
                     std::vector<Vec3> rest;
                     std::string restPath;
@@ -469,10 +483,14 @@
             return;
 
         // The distance test runs on a worker; the verdicts are used by the next check (about 250 ms later).
-        const auto finish = [bodyVertices](const std::vector<std::string>& keys, const std::vector<HairDistance>& results) {
+        // Verdicts from before a load are dropped: the cache was cleared for the new game.
+        const auto finish = [bodyGeneration, epoch](const std::vector<std::string>& keys, const std::vector<HairDistance>& results) {
+            const bool current = epoch == g_bodyTrackingEpoch.load(std::memory_order_acquire);
             for (const auto& key : keys) {
+                if (!current)
+                    break;
                 const auto it = std::find_if(results.begin(), results.end(), [&](const HairDistance& r) { return r.key == key; });
-                Track().hairDetections[key] = {it != results.end() && it->accepted ? HairVerdict::kAccepted : HairVerdict::kTooFar, bodyVertices};
+                Track().hairDetections[key] = {it != results.end() && it->accepted ? HairVerdict::kAccepted : HairVerdict::kTooFar, bodyGeneration};
             }
             Track().hairDetectJobActive.store(false, std::memory_order_release);
         };
@@ -512,9 +530,8 @@
     {
         std::string text;
         for (std::size_t i = 0; i < shapes.size() && i < limit; ++i) {
-            const auto* skin = SkinWithPartition(shapes[i]);
             text += (text.empty() ? "'" : ", '") + std::string(shapes[i]->name.c_str()) + "' (" +
-                    std::to_string(skin ? skin->skinPartition->vertexCount : 0) + ")";
+                    std::to_string(SkinVertexCount(shapes[i])) + ")";
         }
         return text.empty() ? "none" : text;
     }
@@ -536,11 +553,10 @@
             return;
         std::vector<RE::BSGeometry*> shapes;
         CollectSkinnedShapes(biped->objects[RE::BIPED_OBJECTS::kBody].partClone.get(), shapes);
-        const auto vertices = [](RE::BSGeometry* geometry) {
-            const auto* skin = SkinWithPartition(geometry);
-            return skin ? skin->skinPartition->vertexCount : 0u;
-        };
-        std::stable_sort(shapes.begin(), shapes.end(), [&](auto* a, auto* b) { return vertices(a) > vertices(b); });
+        std::unordered_map<RE::BSGeometry*, std::uint32_t> vertices;
+        for (auto* geometry : shapes)
+            vertices.emplace(geometry, SkinVertexCount(geometry));
+        std::stable_sort(shapes.begin(), shapes.end(), [&](auto* a, auto* b) { return vertices[a] > vertices[b]; });
         const auto list = ShapeList(shapes, 8);
         if (!shapes.empty() && ShouldLogWarningOnce("no-body:" + list))
             SKSE::log::info("[HCBF][BODY] no supported body shape worn; largest shapes in the body slot (vertices): {}", list);
