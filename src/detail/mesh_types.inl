@@ -36,6 +36,12 @@
         std::vector<Triangle> triangles;  // surface of the collision mesh, for collision_fit.inl
     };
 
+    // Worn armor in the Body's coordinates.
+    struct ArmorSurface {
+        std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;
+    };
+
     struct VertexMapping {
         std::uint32_t triangle{};
         Vec3 barycentric{};

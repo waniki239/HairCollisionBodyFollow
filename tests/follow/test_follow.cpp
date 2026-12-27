@@ -60,6 +60,7 @@ namespace {
 #include "../../src/detail/mesh_math.inl"
 #include "../../src/detail/spatial_grid.inl"
 #include "../../src/detail/collision_fit.inl"
+#include "../../src/detail/armor_shape.inl"
     void DumpFsmpMappingCsv(const FsmpBaselineCapture&, const BodyDeformationSnapshot&, const FsmpMappingSnapshot&) {}
 #include "../../src/detail/body_mapping.inl"
 }
@@ -480,8 +481,61 @@ static void TestBodyNames()
     g_runtimeOptions.extraBodyShapes.clear();
 }
 
+// Worn armor: the collision rises to its outside, smoothly, never beyond the limit, and not where there is none.
+static void TestArmor()
+{
+    std::printf("armor\n");
+    const auto collision = Build(kRest, 48, 40);
+    const auto plate = [&](float distance, float from) {
+        ArmorSurface armor;
+        const auto mesh = Build([=](float angle, float height) {
+            const Vec3 p = kRest(angle, from + (1.0f - from) * height);
+            const float length = std::hypot(p.x, p.y);
+            return Vec3{p.x * (1.0f + distance / length), p.y * (1.0f + distance / length), p.z};
+        }, 48, 20);
+        armor.positions = mesh.positions;
+        armor.triangles = mesh.triangles;
+        return armor;
+    };
+    const auto lift = [&](const std::vector<Vec3>& moved, std::size_t i) {
+        return std::hypot(moved[i].x, moved[i].y) - std::hypot(collision.positions[i].x, collision.positions[i].y);
+    };
+    const auto raise = RaiseToArmor(collision.positions, collision.triangles, plate(2.0f, 0.6f), 4.0f);
+    CHECK(raise.positions.size() == collision.positions.size() && raise.raised > 0, "raised %zu", raise.raised);
+    if (raise.positions.empty())
+        return;
+    float lowest = 100.0f, highest = 0.0f, bare = 0.0f;
+    for (std::size_t i = 0; i < collision.positions.size(); ++i) {
+        const float height = (collision.positions[i].z - 65.0f) / 45.0f;
+        if (height > 0.7f && height < 0.95f)
+            lowest = std::min(lowest, lift(raise.positions, i));
+        if (height < 0.1f)
+            bare = std::max(bare, std::abs(lift(raise.positions, i)));
+        highest = std::max(highest, std::sqrt(LengthSquared(Subtract(raise.positions[i], collision.positions[i]))));
+    }
+    CHECK(lowest > 1.6f, "lowest %.3f", lowest);
+    CHECK(highest <= 4.0f + 0.11f, "highest %.3f", highest);
+    CHECK(bare < 0.05f, "bare %.3f", bare);
+    // The same mesh with its triangles turned inside out gives the same result.
+    auto turned = collision.triangles;
+    for (auto& t : turned)
+        std::swap(t.b, t.c);
+    auto outside = plate(2.0f, 0.6f);
+    const auto again = RaiseToArmor(collision.positions, turned, outside, 4.0f);
+    CHECK(again.raised == raise.raised, "%zu %zu", again.raised, raise.raised);
+    // Too far away, nothing worn, or no limit: unchanged.
+    CHECK(RaiseToArmor(collision.positions, collision.triangles, plate(6.0f, 0.0f), 4.0f).positions.empty(), "too far");
+    CHECK(RaiseToArmor(collision.positions, collision.triangles, {}, 4.0f).positions.empty(), "no armor");
+    CHECK(RaiseToArmor(collision.positions, collision.triangles, outside, 0.0f).positions.empty(), "no limit");
+    outside.triangles.push_back({999999, 0, 1});
+    outside.positions[3].x = std::numeric_limits<float>::quiet_NaN();
+    const auto broken = RaiseToArmor(collision.positions, collision.triangles, outside, 4.0f);
+    CHECK(std::all_of(broken.positions.begin(), broken.positions.end(), IsFiniteVec3), "broken armor");
+}
+
 int main()
 {
+    TestArmor();
     TestBodyNames();
     TestClosestPoint();
     TestFollowsBody();

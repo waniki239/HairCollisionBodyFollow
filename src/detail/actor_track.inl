@@ -16,6 +16,7 @@
         std::shared_ptr<const FsmpBaselineCapture> capture;  // authored positions, in Body coordinates
         std::vector<Vec3> written;                           // positions the mesh holds now
         std::uint64_t appliedRevision{0};
+        std::uint64_t appliedArmorRevision{0};
         // Set when the mesh is authored in other coordinates than the Body. `written` stays in the mesh's own coordinates,
         // `capture` and every mapping are in the Body's.
         std::optional<RE::NiTransform> meshToBody;
@@ -101,6 +102,13 @@
         std::vector<const void*> objectsBeforeRebuild;
         std::int64_t rebuildRanNs = 0;  // guarded by rebuildCheckMutex; 0 = nothing to check
         bool fullResetPending = false;
+
+        // Worn armor (armor_collect.inl): geometry and partition of every piece, compared by address only.
+        std::vector<std::pair<const void*, const void*>> armorSignature;
+        std::uint64_t armorRevision = 1;
+        std::int64_t armorChangedNs = 0;
+        std::shared_ptr<const ArmorSurface> armorSurface;
+        std::uint64_t armorSurfaceRevision = 0;
 
         // Status line (status_log.inl)
         std::string statusCandidate;

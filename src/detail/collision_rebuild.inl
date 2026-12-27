@@ -576,7 +576,7 @@
         }
     }
 
-    void ApplyRebuildResults(std::uint64_t epoch, std::uint64_t revision, std::vector<RebuildResult>& results)
+    void ApplyRebuildResults(std::uint64_t epoch, std::uint64_t revision, std::uint64_t armorRevision, std::vector<RebuildResult>& results)
     {
         if (epoch != g_bodyTrackingEpoch.load(std::memory_order_acquire))
             return;
@@ -587,6 +587,7 @@
             if (it == Track().rebuildTargets.end())
                 continue;
             it->appliedRevision = revision;
+            it->appliedArmorRevision = armorRevision;
             if (!result.mapping || result.positions.size() != it->written.size())
                 continue;  // mapping failed (already logged); retried with the next Body revision
             Track().rebuildMappings[result.mapping->bodyName] = result.mapping;
@@ -679,11 +680,16 @@
             TryPhysicsRebuild();
     }
 
+    // armor_collect.inl
+    void WatchArmor(RE::Actor* actor);
+    std::shared_ptr<const ArmorSurface> CurrentArmorSurface(RE::Actor* actor);
+
     void StartRebuildJob(SnapshotStore<BodyDeformationSnapshot>::ReadGuard bodyGuard)
     {
+        const auto armorRevision = Track().armorRevision;
         std::vector<RebuildJob> jobs;
         for (const auto& target : Track().rebuildTargets) {
-            if (target.disabled || target.appliedRevision == bodyGuard->revision)
+            if (target.disabled || (target.appliedRevision == bodyGuard->revision && target.appliedArmorRevision == armorRevision))
                 continue;
             RebuildJob job{target.id, target.capture, nullptr};
             if (const auto it = Track().rebuildMappings.find(target.capture->bodyName); it != Track().rebuildMappings.end())
@@ -692,9 +698,11 @@
         }
         if (jobs.empty())
             return;
+        auto* actor = CurrentActor();
+        auto armor = actor && g_runtimeOptions.followArmor ? CurrentArmorSurface(actor) : nullptr;
         Track().rebuildJobActive.store(true, std::memory_order_release);
         try {
-            std::thread([track = CurrentTrackRef(), jobs = std::move(jobs), guard = std::move(bodyGuard)]() mutable {
+            std::thread([track = CurrentTrackRef(), jobs = std::move(jobs), armor = std::move(armor), armorRevision, guard = std::move(bodyGuard)]() mutable {
                 TrackScope scope(track, TrackScope::Use::kNameOnly);  // also keeps the snapshot store of the guard alive
                 auto bodyGuard = std::move(guard);
                 bool queued = false;
@@ -709,6 +717,15 @@
                             std::size_t invalid = 0;
                             result.positions = ComputeRebuildPositions(*bodyGuard.get(), *mapping, invalid);
                             result.mapping = std::move(mapping);
+                            if (armor && !armor->triangles.empty()) {
+                                const auto armorStartNs = SteadyNowNs();
+                                auto raise = RaiseToArmor(result.positions, job.capture->triangles, *armor, g_runtimeOptions.armorLimit);
+                                SKSE::log::info("[HCBF][ARMOR] name='{}': {} points raised to the armor (median {:.2f}, max {:.2f}, limit {:.1f}), {:.0f} ms",
+                                                job.capture->bodyName, raise.raised, raise.median, raise.max, g_runtimeOptions.armorLimit,
+                                                (SteadyNowNs() - armorStartNs) / 1.0e6);
+                                if (raise.positions.size() == result.positions.size())
+                                    result.positions = std::move(raise.positions);
+                            }
                             if (invalid != 0)
                                 SKSE::log::warn("[HCBF][REBUILD] name='{}': {} vertices without valid Body data keep their authored position",
                                                 job.capture->bodyName, invalid);
@@ -723,9 +740,9 @@
                         SKSE::log::info("[HCBF][TIMING] rebuild worker meshes={} elapsedMs={:.3f}",
                                         jobs.size(), (SteadyNowNs() - startNs) / 1.0e6);
                     if (const auto* tasks = SKSE::GetTaskInterface()) {
-                        tasks->AddUITask([track, epoch, revision, results] {
+                        tasks->AddUITask([track, epoch, revision, armorRevision, results] {
                             TrackScope taskScope(track);
-                            ApplyRebuildResults(epoch, revision, *results);
+                            ApplyRebuildResults(epoch, revision, armorRevision, *results);
                             Track().rebuildJobActive.store(false, std::memory_order_release);
                         });
                         queued = true;
@@ -789,12 +806,13 @@
             return;
         const auto revision = bodyGuard->revision;
         const auto now = SteadyNowNs();
+        WatchArmor(player);
         if (revision != Track().rebuildSeenRevision) {
             Track().rebuildSeenRevision = revision;
             Track().rebuildRevisionChangedNs = now;
         }
         const bool pending = std::any_of(Track().rebuildTargets.begin(), Track().rebuildTargets.end(),
-            [&](const RebuildTarget& target) { return !target.disabled && target.appliedRevision != revision; });
+            [&](const RebuildTarget& target) { return !target.disabled && (target.appliedRevision != revision || target.appliedArmorRevision != Track().armorRevision); });
         if (!pending) {
             Track().rebuildPendingSinceNs = 0;
             VerifyRebuildTargets();
@@ -808,7 +826,7 @@
         // because every rebuild costs a short main-thread stall inside FSMP. The same applies to the hair: the game
         // rebuilds the head several times in the first seconds after a load.
         const auto delayNs = static_cast<std::int64_t>(g_runtimeOptions.rebuildDelayMs) * 1'000'000;
-        if (now - std::max(Track().rebuildRevisionChangedNs, Track().rebuildTargetAddedNs) < delayNs && now - Track().rebuildPendingSinceNs < kRebuildMaxWaitNs)
+        if (now - std::max({Track().rebuildRevisionChangedNs, Track().rebuildTargetAddedNs, Track().armorChangedNs}) < delayNs && now - Track().rebuildPendingSinceNs < kRebuildMaxWaitNs)
             return;
         if (!IsPlayerTrack() && (g_playerTrack->rebuildJobActive.load(std::memory_order_acquire) ||
                                  now - g_lastPhysicsRebuildNs < kFollowerRebuildSpacingNs ||

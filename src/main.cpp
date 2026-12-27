@@ -262,6 +262,9 @@ namespace {
         bool supportBhunp{true};
         // [Body] Shapes: further body shape names, in lower case.
         std::vector<std::string> extraBodyShapes;
+        // [Armor] see armor_shape.inl and armor_collect.inl.
+        bool followArmor{true};
+        float armorLimit{4.0f};
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
@@ -318,6 +321,8 @@ namespace {
 #include "detail/spatial_grid.inl"
 
 #include "detail/collision_fit.inl"
+
+#include "detail/armor_shape.inl"
 
     std::size_t g_lastLoggedAcceptedTriangles = 0; // log only when the count changes
 
@@ -790,6 +795,8 @@ namespace {
 #include "detail/collision_rebuild.inl"
 
 #include "detail/hair_detect.inl"
+
+#include "detail/armor_collect.inl"
 
 #include "detail/status_log.inl"
 

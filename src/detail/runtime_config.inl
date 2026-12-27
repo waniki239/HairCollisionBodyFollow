@@ -93,6 +93,12 @@
                              << "; names it differently. See [HCBF][BODY] in the log for the name. A number at the end of a known name (\"3BA1\") needs no entry.\n"
                              << "Shapes=\n"
                              << "\n"
+                             << "; Prototype: raise the hair collision to the outside of the worn armor, so that hair rests on it. Enabled=0 turns it off.\n"
+                             << "; Limit: how far at most (0.5-10, game units; 1 is about 1.4 cm). Higher covers larger pauldrons, but hair may float.\n"
+                             << "[Armor]\n"
+                             << "Enabled=1\n"
+                             << "Limit=4\n"
+                             << "\n"
                              << "; Body collision meshes of the player's hair are found automatically (bones, FSMP XML, distance to the body).\n"
                              << "; AutoDetect=0: only HP2, HP2B, BDO, KS Hairdos SMP and the names in Include.\n"
                              << "; Include / Exclude: shape names separated by commas, e.g. Exclude=collision body. See [HCBF][DETECT] in the log.\n"
@@ -133,6 +139,7 @@
             bool inFsmpSection = false;
             bool inHairSection = false;
             bool inBodySection = false;
+            bool inArmorSection = false;
             bool inFollowersSection = false;
             std::string line;
             while (std::getline(input, line)) {
@@ -149,10 +156,11 @@
                     inFsmpSection = section == "fsmp";
                     inHairSection = section == "hair";
                     inBodySection = section == "body";
+                    inArmorSection = section == "armor";
                     inFollowersSection = section == "followers";
                     continue;
                 }
-                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection && !inBodySection && !inFollowersSection)
+                if (!inDiagnosticsSection && !inMappingSection && !inBodyChangeSection && !inFsmpSection && !inHairSection && !inBodySection && !inArmorSection && !inFollowersSection)
                     continue;
                 const auto equals = line.find('=');
                 if (equals == std::string::npos)
@@ -177,6 +185,17 @@
                     try {
                         g_runtimeOptions.maxFollowers = static_cast<std::uint32_t>(std::min<unsigned long>(
                             std::stoul(Trim(StripInlineComment(line.substr(equals + 1)))), 20ul));
+                    } catch (...) {
+                        // keep the default
+                    }
+                }
+                else if (inArmorSection && key == "enabled")
+                    g_runtimeOptions.followArmor = ParseBoolean(line.substr(equals + 1), true);
+                else if (inArmorSection && key == "limit") {
+                    try {
+                        const float limit = std::stof(Trim(StripInlineComment(line.substr(equals + 1))));
+                        if (std::isfinite(limit))
+                            g_runtimeOptions.armorLimit = std::clamp(limit, 0.5f, 10.0f);
                     } catch (...) {
                         // keep the default
                     }
@@ -211,15 +230,16 @@
                     }
                 } else {
                     SKSE::log::warn("[HCBF] config: unknown key '{}' in [{}] ignored", Trim(line.substr(0, equals)),
-                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : inBodySection ? "Body" : inFollowersSection ? "Followers" : "FSMP");
+                                    inDiagnosticsSection ? "Diagnostics" : inMappingSection ? "Mapping" : inBodyChangeSection ? "BodyChange" : inHairSection ? "Hair" : inBodySection ? "Body" : inArmorSection ? "Armor" : inFollowersSection ? "Followers" : "FSMP");
                 }
             }
 
-            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} extraBodyShapes={} wigs={} followers={} config='{}'",
+            SKSE::log::info("[HCBF] diagnostics={} rebuildMappingOnWiderRestBody={} bodyChangeProbeIntervalMs={} confirmWithoutNotify={} bhunp={} extraBodyShapes={} wigs={} followers={} armor={} config='{}'",
                             g_runtimeOptions.diagnosticsEnabled ? "enabled" : "disabled",
                             g_runtimeOptions.rebuildMappingOnWiderRestBody,
                             g_runtimeOptions.bodyChangeProbeIntervalMs, g_runtimeOptions.confirmWithoutNotify, g_runtimeOptions.supportBhunp, g_runtimeOptions.extraBodyShapes.size(), g_runtimeOptions.followWigs,
                             g_runtimeOptions.followFollowers ? g_runtimeOptions.maxFollowers : 0u,
+                            g_runtimeOptions.followArmor ? g_runtimeOptions.armorLimit : 0.0f,
                             g_configPath.string());
         } catch (const std::exception& e) {
             SKSE::log::warn("[HCBF] failed to load runtime options; diagnostics remain disabled: {}", e.what());

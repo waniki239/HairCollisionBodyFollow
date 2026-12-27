@@ -186,6 +186,9 @@
             Track().rebuildRanNs = 0;
         }
         Track().fullResetPending = false;
+        Track().armorSignature.clear();
+        Track().armorSurface.reset();
+        ++Track().armorRevision;
         Track().statusCandidate.clear();
         Track().statusLogged.clear();
         Track().statusSinceNs = 0;
