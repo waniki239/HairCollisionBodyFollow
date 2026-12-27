@@ -87,13 +87,10 @@
         std::int64_t rebuildRevisionChangedNs = 0;
         std::int64_t rebuildPendingSinceNs = 0;
         std::int64_t rebuildTargetAddedNs = 0;
-<<<<<<< HEAD
         std::set<std::string> followedHair;  // names, see CheckLostHair
         std::string lostHair;
         std::int64_t lostHairSinceNs = 0;
-=======
         std::uint32_t rebuildsOfRevision = 0;  // physics rebuilds since the Body last changed
->>>>>>> feature/v0.6.4
         // The mesh is already deformed but FSMP could not be asked to read it: retried by the next checks, first at
         // their own pace (about 250 ms), then every 10 s until it works.
         bool rebuildRequestFailed = false;
