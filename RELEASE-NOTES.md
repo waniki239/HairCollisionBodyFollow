@@ -19,6 +19,7 @@
 - Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
   need a restart of the game.
 - Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
+- Checked in game on 1.6.1170 with 3BA: body changes, outfit changes, hair changes, SMP wigs, cell changes and two followers.
 
 ## Changes in v0.6.3
 - Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
@@ -101,7 +102,9 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
 - Followers with their own framework may not be recognised, if the game does not mark them as teammates.
 - Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
-- Hair baked into an NPC's face file may not follow poses such as sitting or bending.
+- Hair baked into an NPC's face file by SMP Hair Auto: the collision follows the body shape, but is tied to one bone (Spine2). It does
+  not follow the arms or the waist, so hair can sink in there when the NPC moves.
+- The hair collision follows the body, not the outfit. Hair can sink into armour that stands off the skin, such as a thick breastplate.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 
 ## License
