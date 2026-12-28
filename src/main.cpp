@@ -113,14 +113,7 @@ namespace {
 
     // Body snapshots are refreshed by weight-change notifications and throttled FSMP lifecycle checks.
 
-    struct Vec3 {
-        float x{}, y{}, z{};
-    };
-
-    struct Triangle {
-        std::uint32_t a{}, b{}, c{};
-        bool operator==(const Triangle&) const = default;
-    };
+#include "detail/mesh_types.inl"
 
     struct ShapeState {
         RE::BSGeometry* geometry{}; // identity only; refreshed during each tree walk
@@ -134,6 +127,7 @@ namespace {
         // True when baselineVertices is the validated unmorphed NIF rest shape
         // (false: live first-seen surface fallback).
         bool baselineIsRest{false};
+        std::shared_ptr<const NakedBody> naked;  // see BodyDeformationSnapshot
     };
 
     // Defined in diagnostics.inl. Exports the exact vectors used by
@@ -144,56 +138,6 @@ namespace {
     void RunRestBaselineDiagnostic(const ShapeState& live);
     // Stage 2: sets state.baselineVertices from the unmorphed NIF rest shape (fallback: live surface).
     void AssignBodyBaseline(ShapeState& state, const char* site);
-
-    struct BodyDeformationSnapshot {
-        std::uint64_t generation{};
-        std::uint64_t revision{};
-        std::uint64_t trackingEpoch{};
-        std::uint32_t ownerFormId{};
-        // baseline is used only to seed the first collision-to-Body correspondence.
-        // positions always contains the latest live Body coordinates and drives the deformation.
-        std::vector<Vec3> baseline;
-        std::vector<Vec3> positions;
-        std::vector<Triangle> triangles;
-        bool baselineIsRest{false};  // baseline is the validated unmorphed NIF rest shape
-    };
-
-    struct FsmpBaselineCapture {
-        std::uint64_t bodyId{};
-        std::uint64_t captureKey{};
-        std::uint64_t trackingEpoch{};
-        std::uint32_t ownerFormId{};
-        bool usesBoundingSphere{};
-        std::string bodyName;
-        std::vector<Vec3> positions;
-        std::vector<Triangle> triangles;  // surface of the collision mesh, for collision_fit.inl
-    };
-
-    struct VertexMapping {
-        std::uint32_t triangle{};
-        Vec3 barycentric{};
-        Vec3 closestBodyPoint{};
-        float surfaceDistance{};
-        Vec3 offset{};  // FSMP collision vertex minus its mapped Body surface anchor.
-        Vec3 restBodyPoint{};  // the anchor on the unmorphed Body; valid while anchorBaselineIsRest
-    };
-
-    struct FsmpMappingSnapshot {
-        std::uint64_t bodyId{};
-        std::uint64_t captureKey{};
-        std::uint64_t trackingEpoch{};
-        std::uint64_t bodyGeneration{};
-        std::uint64_t bodyRevision{};
-        std::uint32_t ownerFormId{};
-        bool anchorsRefreshedForRemap{};
-        // Quality of the surface these anchors were built on. Carried over unchanged
-        // when anchors are remapped to another Geometry; replaced on a (re)build.
-        bool anchorBaselineIsRest{false};
-        std::size_t anchorBaselineVertexCount{0};
-        std::string bodyName;
-        std::vector<Vec3> baselinePositions;
-        std::vector<VertexMapping> vertices;
-    };
 
     // Defined in diagnostics.inl; keeps mapping export out of the mapping builder.
     void DumpFsmpMappingCsv(const FsmpBaselineCapture& fsmp,
@@ -392,119 +336,7 @@ namespace {
 
 #include "detail/runtime_config.inl"
 
-    bool IsFiniteVec3(const Vec3& value)
-    {
-        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-    }
-
-    bool IsValidBarycentric(const Vec3& value)
-    {
-        constexpr float kWeightTolerance = 1.0e-4f;
-        constexpr float kSumTolerance = 1.0e-3f;
-        if (!IsFiniteVec3(value) ||
-            value.x < -kWeightTolerance || value.y < -kWeightTolerance || value.z < -kWeightTolerance ||
-            value.x > 1.0f + kWeightTolerance || value.y > 1.0f + kWeightTolerance ||
-            value.z > 1.0f + kWeightTolerance) {
-            return false;
-        }
-        const float sum = value.x + value.y + value.z;
-        return std::isfinite(sum) && std::abs(sum - 1.0f) <= kSumTolerance;
-    }
-
-    Vec3 Add(const Vec3& a, const Vec3& b)
-    {
-        return {a.x + b.x, a.y + b.y, a.z + b.z};
-    }
-
-    Vec3 Subtract(const Vec3& a, const Vec3& b)
-    {
-        return {a.x - b.x, a.y - b.y, a.z - b.z};
-    }
-
-    Vec3 Multiply(const Vec3& a, float scale)
-    {
-        return {a.x * scale, a.y * scale, a.z * scale};
-    }
-
-    float Dot(const Vec3& a, const Vec3& b)
-    {
-        return a.x * b.x + a.y * b.y + a.z * b.z;
-    }
-
-    float LengthSquared(const Vec3& value)
-    {
-        return Dot(value, value);
-    }
-
-    struct ClosestTrianglePoint {
-        Vec3 point;
-        Vec3 barycentric;
-        float distanceSquared{};
-    };
-
-    ClosestTrianglePoint ClosestPointOnTriangle(const Vec3& p, const Vec3& a,
-                                                const Vec3& b, const Vec3& c)
-    {
-        // Ericson's closest-point-on-triangle region tests, returning barycentric weights.
-        const Vec3 ab = Subtract(b, a);
-        const Vec3 ac = Subtract(c, a);
-        const Vec3 ap = Subtract(p, a);
-        const float d1 = Dot(ab, ap);
-        const float d2 = Dot(ac, ap);
-        if (d1 <= 0.0f && d2 <= 0.0f)
-            return {a, {1.0f, 0.0f, 0.0f}, LengthSquared(Subtract(p, a))};
-
-        const Vec3 bp = Subtract(p, b);
-        const float d3 = Dot(ab, bp);
-        const float d4 = Dot(ac, bp);
-        if (d3 >= 0.0f && d4 <= d3)
-            return {b, {0.0f, 1.0f, 0.0f}, LengthSquared(Subtract(p, b))};
-
-        const float vc = d1 * d4 - d3 * d2;
-        if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
-            const float v = d1 / (d1 - d3);
-            const Vec3 q = Add(a, Multiply(ab, v));
-            return {q, {1.0f - v, v, 0.0f}, LengthSquared(Subtract(p, q))};
-        }
-
-        const Vec3 cp = Subtract(p, c);
-        const float d5 = Dot(ab, cp);
-        const float d6 = Dot(ac, cp);
-        if (d6 >= 0.0f && d5 <= d6)
-            return {c, {0.0f, 0.0f, 1.0f}, LengthSquared(Subtract(p, c))};
-
-        const float vb = d5 * d2 - d1 * d6;
-        if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
-            const float w = d2 / (d2 - d6);
-            const Vec3 q = Add(a, Multiply(ac, w));
-            return {q, {1.0f - w, 0.0f, w}, LengthSquared(Subtract(p, q))};
-        }
-
-        const float va = d3 * d6 - d5 * d4;
-        if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
-            const Vec3 bc = Subtract(c, b);
-            const float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-            const Vec3 q = Add(b, Multiply(bc, w));
-            return {q, {0.0f, 1.0f - w, w}, LengthSquared(Subtract(p, q))};
-        }
-
-        const float denom = va + vb + vc;
-        if (std::abs(denom) <= 1.0e-20f) {
-            // Degenerate triangle: use the closest of its three vertices.
-            const float da = LengthSquared(Subtract(p, a));
-            const float db = LengthSquared(Subtract(p, b));
-            const float dc = LengthSquared(Subtract(p, c));
-            if (da <= db && da <= dc) return {a, {1.0f, 0.0f, 0.0f}, da};
-            if (db <= dc) return {b, {0.0f, 1.0f, 0.0f}, db};
-            return {c, {0.0f, 0.0f, 1.0f}, dc};
-        }
-        const float invDenom = 1.0f / denom;
-        const float v = vb * invDenom;
-        const float w = vc * invDenom;
-        const float u = 1.0f - v - w;
-        const Vec3 q = Add(Add(Multiply(a, u), Multiply(b, v)), Multiply(c, w));
-        return {q, {u, v, w}, LengthSquared(Subtract(p, q))};
-    }
+#include "detail/mesh_math.inl"
 
 #include "detail/spatial_grid.inl"
 
@@ -599,6 +431,7 @@ namespace {
         snapshot->ownerFormId = Track().formId.load(std::memory_order_acquire);
         snapshot->baseline = state.baselineVertices;
         snapshot->baselineIsRest = state.baselineIsRest;
+        snapshot->naked = state.naked;
         snapshot->positions = state.vertices;
         snapshot->triangles = state.triangles;
         if (g_runtimeOptions.diagnosticsEnabled)
@@ -644,255 +477,7 @@ namespace {
         Track().bodySnapshotPublishedAtNs.store(SteadyNowNs(), std::memory_order_release);
     }
 
-    // Fits are kept, because the game rebuilds the head several times after a load. Rebuild worker only: one at a time.
-    std::shared_ptr<const CollisionFit> FitHairCollision(const FsmpBaselineCapture& hair, const BodyDeformationSnapshot& body)
-    {
-        struct Entry {
-            std::vector<Vec3> hair, surface;
-            std::vector<Triangle> hairTriangles, surfaceTriangles;
-            std::shared_ptr<const CollisionFit> fit;
-        };
-        static std::mutex mutex;
-        static std::vector<Entry> cache;
-        std::lock_guard lock(mutex);
-        const auto same = [](const std::vector<Vec3>& a, const std::vector<Vec3>& b) {
-            return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Vec3)) == 0;
-        };
-        for (const auto& entry : cache) {
-            if (same(entry.hair, hair.positions) && same(entry.surface, body.baseline) &&
-                entry.hairTriangles == hair.triangles && entry.surfaceTriangles == body.triangles)
-                return entry.fit;
-        }
-        const auto startNs = SteadyNowNs();
-        auto fit = std::make_shared<const CollisionFit>(FitCollisionToBody(
-            hair.positions, hair.triangles, body.baseline, body.triangles, g_runtimeOptions.fitHairToBody));
-        if (!fit->positions.empty())
-            SKSE::log::info("[HCBF][FIT] hair collision '{}' was built for another body shape; fitted to the unmorphed Body (median distance {:.3f} -> {:.3f}, 90% within {:.3f} -> {:.3f}, max move {:.3f}, {:.0f} ms)",
-                            hair.bodyName, fit->medianBefore, fit->medianAfter, fit->p90Before, fit->p90After, fit->maxMove, (SteadyNowNs() - startNs) / 1.0e6);
-        else if (fit->mismatch)
-            SKSE::log::warn("[HCBF][FIT] hair collision '{}' does not match the unmorphed Body (median distance {:.3f}, 90% within {:.3f}) and is used as it is. Hair may float or clip; build this mesh in BodySlide with the same preset as the body (zeroed sliders for OBody).",
-                            hair.bodyName, fit->medianBefore, fit->p90Before);
-        if (cache.size() >= 8)
-            cache.erase(cache.begin());
-        cache.push_back({hair.positions, body.baseline, hair.triangles, body.triangles, fit});
-        return fit;
-    }
-
-    bool BuildFsmpMapping(const FsmpBaselineCapture& fsmp,
-                          const BodyDeformationSnapshot& body,
-                          const FsmpMappingSnapshot* previous,
-                          FsmpMappingSnapshot& out)
-    {
-        if (fsmp.positions.empty() || body.baseline.empty() || body.positions.empty() ||
-            body.triangles.empty() || body.baseline.size() != body.positions.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < body.positions.size(); ++i) {
-            if (!IsFiniteVec3(body.positions[i]) || !IsFiniteVec3(body.baseline[i]))
-                return false;
-        }
-        for (std::size_t i = 0; i < body.triangles.size(); ++i) {
-            const auto& tri = body.triangles[i];
-            if (tri.a >= body.positions.size() || tri.b >= body.positions.size() ||
-                tri.c >= body.positions.size())
-                return false;
-        }
-
-        // When the live Body Geometry changes, carry forward each FSMP vertex's
-        // anatomical surface anchor and its authored offset. Reproject the old
-        // anchor onto the NEW CURRENT Body surface; never project an entire old
-        // Body baseline mesh onto a different topology.
-        bool reusePreviousAnchors = previous &&
-            (previous->bodyGeneration == body.generation || previous->anchorsRefreshedForRemap) &&
-            previous->ownerFormId == fsmp.ownerFormId &&
-            previous->bodyName == fsmp.bodyName &&
-            previous->vertices.size() == fsmp.positions.size() &&
-            previous->baselinePositions.size() == fsmp.positions.size();
-        // Rebuild instead of carrying anchors over when the new Body offers a validated
-        // unmorphed rest shape that covers more of the body than the surface the
-        // previous anchors were built on (e.g. nude body after a cuirass body mesh,
-        // or after a fallback baseline). The authored collision positions are used again.
-        bool rebuildOnWiderRestBody = false;
-        if (reusePreviousAnchors && g_runtimeOptions.rebuildMappingOnWiderRestBody &&
-            body.baselineIsRest &&
-            (!previous->anchorBaselineIsRest ||
-             previous->anchorBaselineVertexCount < body.baseline.size())) {
-            rebuildOnWiderRestBody = true;
-            reusePreviousAnchors = false;
-            SKSE::log::info(
-                "[HCBF] FSMP mapping will be rebuilt from the authored collision positions: Body rest shape ({} vertices) is wider than the previous anchor surface (rest={} vertices={})",
-                body.baseline.size(), previous->anchorBaselineIsRest, previous->anchorBaselineVertexCount);
-        }
-        if (reusePreviousAnchors) {
-            for (std::size_t i = 0; i < fsmp.positions.size(); ++i) {
-                const auto& a = previous->baselinePositions[i];
-                const auto& b = fsmp.positions[i];
-                if (!IsFiniteVec3(a) || !IsFiniteVec3(b) ||
-                    LengthSquared(Subtract(a, b)) > 1.0e-6f) {
-                    reusePreviousAnchors = false;
-                    break;
-                }
-            }
-        }
-
-        // If the Body generation is unchanged, its triangle indices and topology
-        // are unchanged too. Preserve the existing triangle+barycentric mapping
-        // directly instead of nearest-projecting a potentially stale
-        // closestBodyPoint onto a newly deformed live surface. Recompute only the
-        // live anchor position from the retained barycentric coordinates.
-        const bool reuseSameGenerationBarycentrics = reusePreviousAnchors &&
-            previous->bodyGeneration == body.generation &&
-            previous->trackingEpoch == fsmp.trackingEpoch;
-
-        // Remap on the unmorphed shapes when both are known. The stored live anchors are only right while the Body keeps
-        // the shape it had when they were last refreshed: after another hair was worn meanwhile, the Body may have been
-        // morphed, and projecting old live positions onto it would attach the vertices to the wrong places.
-        const bool remapOnRestShape = reusePreviousAnchors && !reuseSameGenerationBarycentrics &&
-            previous->anchorBaselineIsRest && body.baselineIsRest;
-
-        const auto& mappingSurface = reusePreviousAnchors && !remapOnRestShape ? body.positions : body.baseline;
-        if (!reusePreviousAnchors && !rebuildOnWiderRestBody) {
-            SKSE::log::warn(
-                "[HCBF] FSMP mapping has no reusable previous anchors; using initial Body baseline bodyId={} name='{}' bodyGeneration={} fsmpVertices={}",
-                fsmp.bodyId, fsmp.bodyName, body.generation, fsmp.positions.size());
-        }
-        out = {};
-        out.bodyId = fsmp.bodyId;
-        out.captureKey = fsmp.captureKey;
-        out.trackingEpoch = fsmp.trackingEpoch;
-        out.bodyGeneration = body.generation;
-        out.bodyRevision = body.revision;
-        out.ownerFormId = fsmp.ownerFormId;
-        out.bodyName = fsmp.bodyName;
-        out.baselinePositions = fsmp.positions;
-        if (reusePreviousAnchors) {
-            // Carried anchors are reprojected onto the new Body's current surface. On a
-            // narrower Body, anchors outside its coverage snap to its nearest edge and
-            // their original position is lost, so the anchor surface is only as wide as
-            // the smaller of the two. A later wider rest Body then rebuilds the mapping.
-            out.anchorBaselineIsRest = previous->anchorBaselineIsRest;
-            out.anchorBaselineVertexCount = std::min(previous->anchorBaselineVertexCount, body.baseline.size());
-        } else {
-            out.anchorBaselineIsRest = body.baselineIsRest;
-            out.anchorBaselineVertexCount = body.baseline.size();
-        }
-        out.vertices.reserve(fsmp.positions.size());
-
-        // A collision mesh built for another body shape is fitted to the unmorphed Body first. Only the anchors use
-        // the fitted positions; baselinePositions stay as authored, because they identify the mesh.
-        std::shared_ptr<const CollisionFit> fit;
-        if (!reusePreviousAnchors && body.baselineIsRest)
-            fit = FitHairCollision(fsmp, body);
-        const auto& authoredPositions = fit && !fit->positions.empty() ? fit->positions : fsmp.positions;
-
-        std::vector<float> distances;
-        std::vector<float> offsetMagnitudes;
-        distances.reserve(fsmp.positions.size());
-        offsetMagnitudes.reserve(fsmp.positions.size());
-        std::size_t distanceOver1 = 0, distanceOver2 = 0, distanceOver5 = 0, distanceOver10 = 0;
-        double distanceSum = 0.0;
-        const auto mappingBuildStartedAtNs = SteadyNowNs();
-        std::unique_ptr<BodyTriangleSpatialGrid> spatialGrid;
-        const auto gridBuildStartedAtNs = SteadyNowNs();
-        if (!reuseSameGenerationBarycentrics)
-            spatialGrid = std::make_unique<BodyTriangleSpatialGrid>(mappingSurface, body.triangles);
-        const auto gridBuildElapsedMs = (SteadyNowNs() - gridBuildStartedAtNs) / 1.0e6;
-        const auto nearestSearchStartedAtNs = SteadyNowNs();
-        for (std::size_t i = 0; i < fsmp.positions.size(); ++i) {
-            const auto& fsmpPosition = authoredPositions[i];
-            if (!IsFiniteVec3(fsmpPosition))
-                return false;
-
-            ClosestTrianglePoint closest{};
-            std::uint32_t closestTriangle = 0;
-            float bestDistanceSquared = 0.0f;
-            Vec3 offset{};
-
-            if (reuseSameGenerationBarycentrics) {
-                const auto& previousVertex = previous->vertices[i];
-                if (previousVertex.triangle >= body.triangles.size() ||
-                    !IsValidBarycentric(previousVertex.barycentric) ||
-                    !IsFiniteVec3(previousVertex.offset)) {
-                    return false;
-                }
-                closestTriangle = previousVertex.triangle;
-                closest.barycentric = previousVertex.barycentric;
-                const auto& tri = body.triangles[closestTriangle];
-                if (tri.a >= body.positions.size() || tri.b >= body.positions.size() ||
-                    tri.c >= body.positions.size()) {
-                    return false;
-                }
-                closest.point = Add(Add(Multiply(body.positions[tri.a], closest.barycentric.x),
-                                        Multiply(body.positions[tri.b], closest.barycentric.y)),
-                                    Multiply(body.positions[tri.c], closest.barycentric.z));
-                closest.distanceSquared = 0.0f;
-                offset = previousVertex.offset;
-            } else {
-                const Vec3 query = remapOnRestShape ? previous->vertices[i].restBodyPoint :
-                    (reusePreviousAnchors ? previous->vertices[i].closestBodyPoint : fsmpPosition);
-                if (!IsFiniteVec3(query))
-                    return false;
-                bestDistanceSquared = std::numeric_limits<float>::max();
-                const auto queryStamp = static_cast<std::uint32_t>(i + 1);
-                if (!spatialGrid || !spatialGrid->FindClosest(
-                        query, mappingSurface, body.triangles, queryStamp, closest, closestTriangle))
-                    return false;
-                bestDistanceSquared = closest.distanceSquared;
-                offset = reusePreviousAnchors ? previous->vertices[i].offset :
-                    Subtract(fsmpPosition, closest.point);
-            }
-
-            const float distance = std::sqrt(bestDistanceSquared);
-            if (!std::isfinite(distance) || !IsFiniteVec3(offset))
-                return false;
-            // The rest anchor is kept from the first mapping, so a narrower Body in between does not wear it down.
-            const Vec3 restPoint = reusePreviousAnchors ? previous->vertices[i].restBodyPoint : closest.point;
-            out.vertices.push_back({closestTriangle, closest.barycentric, closest.point, distance, offset, restPoint});
-            distances.push_back(distance);
-            offsetMagnitudes.push_back(std::sqrt(LengthSquared(offset)));
-            distanceSum += distance;
-            distanceOver1 += distance > 1.0f;
-            distanceOver2 += distance > 2.0f;
-            distanceOver5 += distance > 5.0f;
-            distanceOver10 += distance > 10.0f;
-        }
-        const auto nearestSearchElapsedMs = (SteadyNowNs() - nearestSearchStartedAtNs) / 1.0e6;
-        const auto mappingBuildElapsedMs = (SteadyNowNs() - mappingBuildStartedAtNs) / 1.0e6;
-        if (distances.empty() || out.vertices.size() != fsmp.positions.size())
-            return false;
-
-        const auto summarize = [](std::vector<float>& values, double q) {
-            std::sort(values.begin(), values.end());
-            const auto index = static_cast<std::size_t>(std::clamp(q, 0.0, 1.0) * (values.size() - 1));
-            return values[index];
-        };
-        const double mean = distanceSum / distances.size();
-        const float median = summarize(distances, 0.50);
-        const float p95 = summarize(distances, 0.95);
-        const float maxDistance = distances.back();
-        const float offsetMedian = summarize(offsetMagnitudes, 0.50);
-        const float offsetP95 = summarize(offsetMagnitudes, 0.95);
-        const float offsetMax = offsetMagnitudes.back();
-        SKSE::log::info(
-            "[HCBF] FSMP mapping complete mode={} bodyId={} name='{}' bodyGeneration={} bodyRevision={} vertices={} bodyTriangles={} anchorDistanceMean={:.4f} median={:.4f} p95={:.4f} max={:.4f} over1={} over2={} over5={} over10={} offsetMedian={:.4f} offsetP95={:.4f} offsetMax={:.4f}",
-            reuseSameGenerationBarycentrics ? "reuse-same-generation-barycentric" :
-                (remapOnRestShape ? "remap-rest-anchor" : reusePreviousAnchors ? "remap-preserved-anchor" :
-                    (rebuildOnWiderRestBody ? "rebuild-wider-rest-body" : "initial-fsmp-to-body")),
-            fsmp.bodyId, fsmp.bodyName, body.generation, body.revision, fsmp.positions.size(), body.triangles.size(),
-            mean, median, p95, maxDistance, distanceOver1, distanceOver2, distanceOver5,
-            distanceOver10, offsetMedian, offsetP95, offsetMax);
-        if (g_runtimeOptions.diagnosticsEnabled) {
-            SKSE::log::info(
-                "[HCBF][TIMING] mapping-build bodyId={} generation={} mode={} gridBuildMs={:.3f} nearestSearchMs={:.3f} mappingCoreMs={:.3f}",
-                fsmp.bodyId, body.generation,
-                reuseSameGenerationBarycentrics ? "reuse-same-generation-barycentric" :
-                    (remapOnRestShape ? "remap-rest-anchor" : reusePreviousAnchors ? "remap-preserved-anchor" :
-                        (rebuildOnWiderRestBody ? "rebuild-wider-rest-body" : "initial-fsmp-to-body")),
-                gridBuildElapsedMs, nearestSearchElapsedMs, mappingBuildElapsedMs);
-        }
-        DumpFsmpMappingCsv(fsmp, body, out);
-        return true;
-    }
+#include "detail/body_mapping.inl"
 
     void QueueInitialPlayerScanTask();
     void NotifyInitialPlayerScanNeeded() noexcept;

@@ -32,7 +32,7 @@
 
     struct HairDetection {
         HairVerdict verdict{HairVerdict::kRejected};
-        std::size_t bodyVertices{0};  // Body mesh the distance test ran against
+        std::uint64_t bodyGeneration{0};  // Body mesh the distance test ran against
     };
 
     struct BodyChangeProbeState {

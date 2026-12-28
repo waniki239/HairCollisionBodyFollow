@@ -15,6 +15,17 @@ env:
   CL: /MP
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the following of the body
+        run: |
+          g++ -std=c++23 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+            tests/follow/test_follow.cpp -o "$RUNNER_TEMP/follow"
+          "$RUNNER_TEMP/follow"
+
   build:
     runs-on: windows-2022
     timeout-minutes: 90

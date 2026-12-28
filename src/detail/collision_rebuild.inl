@@ -402,40 +402,6 @@
         Track().rebuildTargets.push_back(std::move(target));
     }
 
-    // Current Body surface point + authored offset. Also moves the stored
-    // anchors to the current surface, so the next Body mesh can take them over.
-    std::vector<Vec3> ComputeRebuildPositions(const BodyDeformationSnapshot& body, FsmpMappingSnapshot& mapping,
-                                              std::size_t& invalid)
-    {
-        invalid = 0;
-        std::vector<Vec3> out(mapping.vertices.size());
-        for (std::size_t i = 0; i < out.size(); ++i) {
-            auto& vertex = mapping.vertices[i];
-            out[i] = mapping.baselinePositions[i];
-            if (vertex.triangle >= body.triangles.size() || !IsValidBarycentric(vertex.barycentric)) {
-                ++invalid;
-                continue;
-            }
-            const auto& tri = body.triangles[vertex.triangle];
-            if (tri.a >= body.positions.size() || tri.b >= body.positions.size() || tri.c >= body.positions.size()) {
-                ++invalid;
-                continue;
-            }
-            const Vec3 point = Add(Add(Multiply(body.positions[tri.a], vertex.barycentric.x),
-                                       Multiply(body.positions[tri.b], vertex.barycentric.y)),
-                                   Multiply(body.positions[tri.c], vertex.barycentric.z));
-            const Vec3 result = Add(point, vertex.offset);
-            if (!IsFiniteVec3(point) || !IsFiniteVec3(result)) {
-                ++invalid;
-                continue;
-            }
-            vertex.closestBodyPoint = point;
-            out[i] = result;
-        }
-        mapping.anchorsRefreshedForRemap = invalid == 0;
-        return out;
-    }
-
     bool WriteRebuildPositions(RebuildTarget& target, const std::vector<Vec3>& positions)
     {
         if (target.dynamicData) {
