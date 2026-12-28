@@ -43,6 +43,7 @@
         float surfaceDistance{};
         Vec3 offset{};  // FSMP collision vertex minus its mapped Body surface anchor.
         Vec3 restBodyPoint{};  // the anchor on the unmorphed Body; valid while anchorBaselineIsRest
+        Vec3 restOffset{};  // collision vertex minus restBodyPoint
     };
 
     struct FsmpMappingSnapshot {

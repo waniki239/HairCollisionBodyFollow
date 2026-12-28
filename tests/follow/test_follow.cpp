@@ -352,6 +352,44 @@ static void TestPartialBody()
     CHECK(MaxDistance(kept.positions, full.positions) < 1.0e-3f, "off by %f", MaxDistance(kept.positions, full.positions));
 }
 
+// An outfit whose body mesh lacks the front (reported from the game: the chest was pressed flat after putting it on, but not
+// after loading). The vertices over the hole must stay where they are, whichever way the mapping was made.
+static BodyDeformationSnapshot BodyWithHole(const Shape& now, std::uint64_t generation)
+{
+    auto body = Body(now, generation);
+    std::erase_if(body.triangles, [&](const Triangle& t) {
+        const auto& p = body.baseline[t.a];
+        return p.y > 4.5f && p.z > 88.0f && p.z < 104.0f;
+    });
+    return body;
+}
+
+static void TestHoleInBody()
+{
+    std::printf("outfit with a hole in its body mesh\n");
+    const auto hair = Hair(kRest);
+    const auto full = Follow(hair, Body(kRest, 1));
+    const auto changed = Follow(hair, BodyWithHole(kRest, 2), &full.mapping);
+    CHECK(Logged("mode=remap-rest-anchor"), "carried over");
+    CHECK(MaxDistance(changed.positions, hair.positions) < 0.05f, "moved by %.3f", MaxDistance(changed.positions, hair.positions));
+
+    const auto holed = BodyWithHole(kLarge, 2);
+    const auto worn = Follow(hair, holed, &full.mapping);
+    const auto loaded = Follow(hair, holed);
+    CHECK(MaxDistance(worn.positions, loaded.positions) < 0.1f, "outfit change and load differ by %.3f",
+          MaxDistance(worn.positions, loaded.positions));
+
+    // A second such outfit, a Body change and the full body again: nothing adds up.
+    const auto again = Follow(hair, BodyWithHole(kLarge, 3), &worn.mapping);
+    CHECK(MaxDistance(again.positions, worn.positions) < 0.001f, "second outfit %.4f", MaxDistance(again.positions, worn.positions));
+    const auto morphed = Follow(hair, BodyWithHole(kOther, 3), &again.mapping);
+    const auto fresh = Follow(hair, BodyWithHole(kOther, 3));
+    CHECK(MaxDistance(morphed.positions, fresh.positions) < 0.1f, "Body change %.3f", MaxDistance(morphed.positions, fresh.positions));
+    const auto undressed = Follow(hair, Body(kLarge, 4), &morphed.mapping);
+    const auto direct = Follow(hair, Body(kLarge, 4));
+    CHECK(MaxDistance(undressed.positions, direct.positions) < 0.1f, "full body again %.3f", MaxDistance(undressed.positions, direct.positions));
+}
+
 static void TestNotReused()
 {
     std::printf("the mapping of another mesh is not reused\n");
@@ -671,6 +709,7 @@ int main()
     TestBodyMeshChange();
     TestOldAnchors();
     TestPartialBody();
+    TestHoleInBody();
     TestNotReused();
     TestFit();
     TestBadInput();

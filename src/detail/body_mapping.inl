@@ -126,9 +126,9 @@
         out.baselinePositions = fsmp.positions;
         if (reusePreviousAnchors) {
             // Carried anchors are reprojected onto the new Body's current surface. On a
-            // narrower Body, anchors outside its coverage snap to its nearest edge and
-            // their original position is lost, so the anchor surface is only as wide as
-            // the smaller of the two. A later wider rest Body then rebuilds the mapping.
+            // narrower Body, vertices outside its coverage follow its nearest edge, so the
+            // anchor surface is only as wide as the smaller of the two. A later wider rest
+            // Body then rebuilds the mapping.
             out.anchorBaselineIsRest = previous->anchorBaselineIsRest;
             out.anchorBaselineVertexCount = std::min(previous->anchorBaselineVertexCount, body.baseline.size());
         } else {
@@ -197,8 +197,14 @@
                         query, mappingSurface, body.triangles, queryStamp, closest, closestTriangle))
                     return false;
                 bestDistanceSquared = closest.distanceSquared;
-                offset = reusePreviousAnchors ? previous->vertices[i].offset :
-                    Subtract(fsmpPosition, closest.point);
+                if (remapOnRestShape) {
+                    // Where the new Body has a hole (outfits leave out what they cover), the nearest surface is its edge.
+                    // Measured from the vertex itself, the offset bridges the hole; the old one would pull the vertex onto the edge.
+                    const auto& anchor = previous->vertices[i];
+                    offset = Subtract(Add(anchor.restBodyPoint, anchor.restOffset), closest.point);
+                } else {
+                    offset = reusePreviousAnchors ? previous->vertices[i].offset : Subtract(fsmpPosition, closest.point);
+                }
             }
 
             const float distance = std::sqrt(bestDistanceSquared);
@@ -206,7 +212,8 @@
                 return false;
             // The rest anchor is kept from the first mapping, so a narrower Body in between does not wear it down.
             const Vec3 restPoint = reusePreviousAnchors ? previous->vertices[i].restBodyPoint : closest.point;
-            out.vertices.push_back({closestTriangle, closest.barycentric, closest.point, distance, offset, restPoint});
+            const Vec3 restOffset = reusePreviousAnchors ? previous->vertices[i].restOffset : offset;
+            out.vertices.push_back({closestTriangle, closest.barycentric, closest.point, distance, offset, restPoint, restOffset});
             distances.push_back(distance);
             offsetMagnitudes.push_back(std::sqrt(LengthSquared(offset)));
             distanceSum += distance;
