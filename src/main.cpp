@@ -34,7 +34,6 @@
 #include <RE/S/Sexes.h>
 #include <RE/V/VertexDesc.h>
 #include <RE/B/BSTEvent.h>
-<<<<<<< HEAD
 #include <RE/H/HUDMenu.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/M/Main.h>
@@ -42,9 +41,7 @@
 #include <RE/R/Renderer.h>
 #include <RE/S/SendHUDMessage.h>
 #include <RE/U/UI.h>
-=======
 #include <RE/T/TESObjectARMO.h>
->>>>>>> feature/v0.7.0
 #include "FSMP/PluginAPI.h"
 #include "viewer/overlay_d3d.h"
 #if __has_include("hcbf_build_tag.h")
