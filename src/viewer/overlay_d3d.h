@@ -16,11 +16,13 @@ namespace hcbf_viewer {
         std::vector<Vertex> vertices;
         std::vector<std::uint32_t> indices;  // triangles
         bool frontFacesOnly{true};
+        bool report{false};  // log how this frame was drawn
     };
 
     // Called before each Present on the render thread. Returns false when nothing is to be drawn.
     using FillFrame = bool (*)(Frame& frame);
     using LogLine = void (*)(const char* line);
 
-    bool InstallOverlay(void* swapChain, FillFrame fill, LogLine log);
+    // gameView: the game's own render target view of the back buffer, only compared.
+    bool InstallOverlay(void* swapChain, void* gameView, FillFrame fill, LogLine log);
 }

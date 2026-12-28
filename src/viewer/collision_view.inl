@@ -8,6 +8,8 @@
 
     enum class ViewMode : int { kOff, kFront, kAll, kOriginal, kCount };
     std::atomic<int> g_viewMode{0};
+    std::atomic<std::int64_t> g_viewReportNs{0};  // when to log what is drawn; 0 = done
+    std::atomic<std::uint32_t> g_viewPublishes{0};
 
     struct ViewMesh {
         std::vector<Vec3> positions;  // coordinates of the mesh
@@ -105,6 +107,7 @@
             for (const auto& track : g_followerTracks)
                 add(track);
         }
+        g_viewPublishes.fetch_add(1);
         std::lock_guard lock(Views().mutex);
         Views().meshes.swap(meshes);
     }
@@ -113,6 +116,8 @@
     {
         const int mode = (g_viewMode.load() + 1) % static_cast<int>(ViewMode::kCount);
         g_viewMode.store(mode);
+        g_viewPublishes.store(0);
+        g_viewReportNs.store(mode != 0 ? SteadyNowNs() + 2'000'000'000 : 0);
         static constexpr const char* kNames[] = {
             "HCBF viewer: off", "HCBF viewer: collision, front", "HCBF viewer: collision, all", "HCBF viewer: without HCBF"};
         SKSE::log::info("[HCBF][VIEW] {}", kNames[mode]);
@@ -180,10 +185,22 @@
         const auto mode = static_cast<ViewMode>(g_viewMode.load());
         if (mode == ViewMode::kOff)
             return false;
+        const auto reportNs = g_viewReportNs.load();
+        const bool report = reportNs != 0 && SteadyNowNs() >= reportNs;
+        if (report)
+            g_viewReportNs.store(0);
+        frame.report = report;
+        // A magenta mark in the upper left corner: visible whenever the overlay itself reaches the screen.
+        for (const auto& [x, y] : {std::pair{-0.97f, 0.95f}, std::pair{-0.92f, 0.95f}, std::pair{-0.92f, 0.87f}, std::pair{-0.97f, 0.87f}})
+            frame.vertices.push_back({{x, y, 0.5f, 1.0f}, {1.0f, 0.0f, 1.0f, 1.0f}});
+        frame.indices.insert(frame.indices.end(), {0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0});
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::Main::WorldRootCamera();
-        if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen("Main Menu"))
-            return false;
+        if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen("Main Menu")) {
+            if (report)
+                SKSE::log::info("[HCBF][VIEW] nothing to draw: ui={} camera={} or a loading screen", ui != nullptr, camera != nullptr);
+            return true;
+        }
         const auto& m = camera->GetRuntimeData().worldToCam;
         frame.frontFacesOnly = mode != ViewMode::kAll;
 
@@ -235,6 +252,23 @@
                 if (t.a < positions.size() && t.b < positions.size() && t.c < positions.size())
                     frame.indices.insert(frame.indices.end(), {first + t.a, first + t.b, first + t.c});
             }
+            if (report) {
+                std::size_t visible = 0;
+                for (std::size_t i = first; i < frame.vertices.size(); ++i) {
+                    const auto& c = frame.vertices[i].clip;
+                    visible += c[3] > 0.0f && std::abs(c[0]) <= c[3] && std::abs(c[1]) <= c[3];
+                }
+                const auto& c = frame.vertices[first].clip;
+                SKSE::log::info("[HCBF][VIEW] mesh: vertices={} triangles={} bones={} on screen={} first vertex clip=({:.2f}, {:.2f}, w {:.2f})",
+                                positions.size(), mesh.triangles.size(), mesh.bones.size(), visible, c[0], c[1], c[3]);
+            }
+        }
+        if (report) {
+            const auto& t = camera->world.translate;
+            SKSE::log::info("[HCBF][VIEW] mode={} meshes={} publishes={} targets={} camera=({:.0f}, {:.0f}, {:.0f})",
+                            static_cast<int>(mode), Views().meshes.size(), g_viewPublishes.load(), g_playerTrack->rebuildTargets.size(), t.x, t.y, t.z);
+            for (int r = 0; r < 4; ++r)
+                SKSE::log::info("[HCBF][VIEW] camera matrix row {}: {:.5f} {:.5f} {:.5f} {:.3f}", r, m[r][0], m[r][1], m[r][2], m[r][3]);
         }
         return true;
     }
@@ -244,7 +278,7 @@
         ReadViewKey();
         auto* renderer = RE::BSGraphics::Renderer::GetRendererDataSingleton();
         void* swapChain = renderer ? renderer->renderWindows[0].swapChain : nullptr;
-        const bool installed = hcbf_viewer::InstallOverlay(swapChain, &FillCollisionFrame,
-            [](const char* line) { SKSE::log::error("[HCBF][VIEW] {}", line); });
+        const bool installed = hcbf_viewer::InstallOverlay(swapChain, renderer ? renderer->renderWindows[0].renderView : nullptr, &FillCollisionFrame,
+            [](const char* line) { SKSE::log::info("[HCBF][VIEW] {}", line); });
         SKSE::log::info("[HCBF][VIEW] developer build with the collision viewer, not for release; {} switches the view (installed={})", g_viewKeyName, installed);
     }

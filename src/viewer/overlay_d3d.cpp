@@ -75,6 +75,7 @@ namespace {
     PresentFn g_present{};
     IDXGISwapChain* g_swapChain{};
     FillFrame g_fill{};
+    ID3D11RenderTargetView* g_gameView{};
     LogLine g_log{};
     Resources* g_resources{};  // never freed: the game may tear D3D down before this DLL
     Frame* g_frame{};
@@ -269,6 +270,21 @@ namespace {
             c->RSSetViewports(1, &viewport);
             c->DrawIndexed(static_cast<UINT>(frame.indices.size()), 0, 0);
         }
+        if (frame.report) {
+            Com<ID3D11Resource> game;
+            if (g_gameView)
+                g_gameView->GetResource(game.Put());
+            Com<ID3D11Device> gameDevice;
+            if (g_gameView)
+                g_gameView->GetDevice(gameDevice.Put());
+            char line[320];
+            std::snprintf(line, sizeof(line),
+                "drawn: back buffer %ux%u format=%u samples=%u bind=0x%X, game target %s, same device=%d, removed=0x%08lX, indices=%zu",
+                desc.Width, desc.Height, static_cast<unsigned>(desc.Format), desc.SampleDesc.Count, desc.BindFlags,
+                !game ? "unknown" : game.Get() == static_cast<ID3D11Resource*>(back.Get()) ? "is the back buffer" : "is another texture",
+                gameDevice.Get() == r.device.Get(), static_cast<unsigned long>(r.device->GetDeviceRemovedReason()), frame.indices.size());
+            g_log(line);
+        }
     }
 
     HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT interval, UINT flags)
@@ -277,6 +293,7 @@ namespace {
             try {
                 g_frame->vertices.clear();
                 g_frame->indices.clear();
+                g_frame->report = false;
                 if (g_fill(*g_frame) && !g_frame->vertices.empty() && !g_frame->indices.empty())
                     Draw(swapChain);
             } catch (...) {
@@ -288,12 +305,13 @@ namespace {
     }
 }
 
-bool hcbf_viewer::InstallOverlay(void* swapChain, FillFrame fill, LogLine log)
+bool hcbf_viewer::InstallOverlay(void* swapChain, void* gameView, FillFrame fill, LogLine log)
 {
     if (!swapChain || !fill || !log || g_swapChain)
         return false;
     g_swapChain = static_cast<IDXGISwapChain*>(swapChain);
     g_fill = fill;
+    g_gameView = static_cast<ID3D11RenderTargetView*>(gameView);
     g_log = log;
     g_resources = new Resources();
     g_frame = new Frame();
