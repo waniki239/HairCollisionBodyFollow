@@ -266,6 +266,7 @@
         Track().rebuildSeenRevision = 0;
         Track().rebuildRevisionChangedNs = 0;
         Track().rebuildPendingSinceNs = 0;
+        Track().rebuildsOfRevision = 0;
     }
 
     // hair_detect.inl
@@ -309,6 +310,14 @@
             }
         }
         return out;
+    }
+
+    // Kept for the whole session: a mesh can outlive a load. UI-task thread only.
+    DeformedMeshMemory g_deformedMeshes;
+
+    std::string DeformedMeshKey(std::uint32_t ownerFormId, const std::string& name)
+    {
+        return std::to_string(ownerFormId) + "|" + name;
     }
 
     void AddRebuildTarget(RE::BSGeometry* geometry, std::uint32_t ownerFormId)
@@ -356,9 +365,14 @@
             // would apply the change twice. Its file has the unmorphed positions.
             std::vector<Vec3> rest;
             std::string restSource;
+            const auto* known = g_deformedMeshes.Authored(DeformedMeshKey(ownerFormId, name), positions);
             const auto wig = target.dynamicData ? WigRest::kNotAWig :
                 ReadWigRestPositions(geometry, positions.size(), triangles, rest, restSource);
-            if (wig == WigRest::kFound) {
+            if (known) {
+                // Our own result in a new mesh object. FSMP builds from what the mesh holds, so nothing has to be rebuilt.
+                SKSE::log::info("[HCBF][REBUILD] name='{}' already has HCBF's shape (the mesh was replaced by a copy)", name);
+                capture->positions = *known;
+            } else if (wig == WigRest::kFound) {
                 float maxSquared = 0.0f;
                 for (std::size_t i = 0; i < rest.size(); ++i)
                     maxSquared = std::max(maxSquared, LengthSquared(Subtract(positions[i], rest[i])));
@@ -374,7 +388,8 @@
             target.meshToBody = MeshToBodyTransform(*skin);
             if (target.meshToBody) {
                 const auto& t = target.meshToBody->translate;
-                TransformPositions(*target.meshToBody, capture->positions);
+                if (!known)  // remembered in the Body's coordinates
+                    TransformPositions(*target.meshToBody, capture->positions);
                 SKSE::log::info("[HCBF][REBUILD] name='{}' uses its own coordinates; offset to the Body ({:.2f}, {:.2f}, {:.2f})", name, t.x, t.y, t.z);
             }
             capture->triangles = std::move(triangles);
@@ -385,40 +400,6 @@
                             target.dynamicData ? "dynamic (BSDynamicTriShape)" : "skin partition (BSTriShape)");
         }
         Track().rebuildTargets.push_back(std::move(target));
-    }
-
-    // Current Body surface point + authored offset. Also moves the stored
-    // anchors to the current surface, so the next Body mesh can take them over.
-    std::vector<Vec3> ComputeRebuildPositions(const BodyDeformationSnapshot& body, FsmpMappingSnapshot& mapping,
-                                              std::size_t& invalid)
-    {
-        invalid = 0;
-        std::vector<Vec3> out(mapping.vertices.size());
-        for (std::size_t i = 0; i < out.size(); ++i) {
-            auto& vertex = mapping.vertices[i];
-            out[i] = mapping.baselinePositions[i];
-            if (vertex.triangle >= body.triangles.size() || !IsValidBarycentric(vertex.barycentric)) {
-                ++invalid;
-                continue;
-            }
-            const auto& tri = body.triangles[vertex.triangle];
-            if (tri.a >= body.positions.size() || tri.b >= body.positions.size() || tri.c >= body.positions.size()) {
-                ++invalid;
-                continue;
-            }
-            const Vec3 point = Add(Add(Multiply(body.positions[tri.a], vertex.barycentric.x),
-                                       Multiply(body.positions[tri.b], vertex.barycentric.y)),
-                                   Multiply(body.positions[tri.c], vertex.barycentric.z));
-            const Vec3 result = Add(point, vertex.offset);
-            if (!IsFiniteVec3(point) || !IsFiniteVec3(result)) {
-                ++invalid;
-                continue;
-            }
-            vertex.closestBodyPoint = point;
-            out[i] = result;
-        }
-        mapping.anchorsRefreshedForRemap = invalid == 0;
-        return out;
     }
 
     bool WriteRebuildPositions(RebuildTarget& target, const std::vector<Vec3>& positions)
@@ -644,6 +625,7 @@
                 continue;
             }
             it->written = std::move(result.positions);
+            g_deformedMeshes.Remember(DeformedMeshKey(it->capture->ownerFormId, it->capture->bodyName), it->capture->positions, it->written);
             it->forceRebuild = false;
             it->verifyPending = true;
             it->reverts = 0;
@@ -654,6 +636,7 @@
         }
         if (!changed)
             return;
+        ++Track().rebuildsOfRevision;
         if (TryPhysicsRebuild())
             SKSE::log::info("[HCBF][REBUILD] physics rebuild requested (DynamicHDT.ResetPhysics) bodyRevision={}", revision);
         else
@@ -782,6 +765,9 @@
     void DetectHairCollisions(RE::Actor* player);
     void CollectDetectedHairShapes(RE::Actor* player, std::vector<RE::BSGeometry*>& out);
 
+    constexpr std::uint32_t kMaxRebuildsOfRevision = 12;
+    constexpr std::int64_t kRebuildPauseNs = 30'000'000'000;
+
     // Called from the throttled lifecycle UI task (at most every 250 ms).
     void UpdateRebuildTargets()
     {
@@ -826,6 +812,7 @@
         if (revision != Track().rebuildSeenRevision) {
             Track().rebuildSeenRevision = revision;
             Track().rebuildRevisionChangedNs = now;
+            Track().rebuildsOfRevision = 0;
         }
         const bool pending = std::any_of(Track().rebuildTargets.begin(), Track().rebuildTargets.end(),
             [&](const RebuildTarget& target) { return !target.disabled && target.appliedRevision != revision; });
@@ -833,6 +820,15 @@
             Track().rebuildPendingSinceNs = 0;
             VerifyRebuildTargets();
             return;
+        }
+        // Every rebuild resets the hair. If meshes keep being replaced without a change of the Body, do not follow each time.
+        if (Track().rebuildsOfRevision >= kMaxRebuildsOfRevision) {
+            if (now - Track().rebuildLastRequestNs < kRebuildPauseNs) {
+                if (ShouldLogWarningOnce("rebuild-pause:" + Track().logName))
+                    SKSE::log::warn("[HCBF][CHECK] the hair's mesh is replaced again and again; waiting {} s before the next physics rebuild. Please report this log.",
+                                    kRebuildPauseNs / 1'000'000'000);
+                return;
+            }
         }
         if (Track().rebuildPendingSinceNs == 0)
             Track().rebuildPendingSinceNs = now;

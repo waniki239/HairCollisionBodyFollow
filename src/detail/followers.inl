@@ -13,6 +13,9 @@
     constexpr float kFollowerNewDistance = 4096.0f;
     constexpr float kFollowerKeepDistance = 5120.0f;
     std::int64_t g_followerListNs = 0;
+    // Followers without a supported body give their place to others. Tried again after this time: outfits change.
+    constexpr std::int64_t kFollowerNoBodyNs = 120'000'000'000;
+    std::unordered_map<RE::FormID, std::int64_t> g_followersWithoutBody;  // since when
 
     void DropFollower(const std::shared_ptr<ActorTrack>& track, const char* reason)
     {
@@ -28,7 +31,10 @@
             RE::ActorHandle handle;
             float distance;
             bool tracked;
+            bool withoutBody;
         };
+        const auto now = SteadyNowNs();
+        std::erase_if(g_followersWithoutBody, [now](const auto& entry) { return now - entry.second >= kFollowerNoBodyNs; });
         std::vector<Candidate> candidates;
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* lists = RE::ProcessLists::GetSingleton();
@@ -45,13 +51,18 @@
                     [&](const auto& track) { return track->formId.load() == actor->GetFormID(); });
                 const float distance = origin.GetDistance(actor->GetPosition());
                 if (distance <= (tracked ? kFollowerKeepDistance : kFollowerNewDistance))
-                    candidates.push_back({actor, handle, distance, tracked});
+                    candidates.push_back({actor, handle, distance, tracked, g_followersWithoutBody.contains(actor->GetFormID())});
             }
         }
         // Those already followed stay, so that the limit does not make two followers take turns.
         std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            if (a.withoutBody != b.withoutBody)
+                return b.withoutBody;
             return a.tracked != b.tracked ? a.tracked : a.distance < b.distance;
         });
+        std::unordered_set<RE::FormID> nearby;
+        for (const auto& candidate : candidates)
+            nearby.insert(candidate.actor->GetFormID());
         if (candidates.size() > g_runtimeOptions.maxFollowers)
             candidates.resize(g_runtimeOptions.maxFollowers);
 
@@ -59,7 +70,8 @@
             if (std::any_of(candidates.begin(), candidates.end(),
                     [&](const Candidate& c) { return c.actor->GetFormID() == track->formId.load(); }))
                 return false;
-            DropFollower(track, "dismissed, dead, unloaded or too far away");
+            DropFollower(track, !nearby.contains(track->formId.load()) ? "dismissed, dead, unloaded or too far away" :
+                                "no supported body found, another follower takes this place");
             return true;
         });
         for (const auto& candidate : candidates) {
@@ -95,9 +107,11 @@
                     continue;
                 scanned = true;
                 track->lastScanNs = now;
-                ++track->emptyScans;
+                if (++track->emptyScans >= kFollowerFastScans)
+                    g_followersWithoutBody.try_emplace(track->formId.load(), now);
             } else {
                 track->emptyScans = 0;
+                g_followersWithoutBody.erase(track->formId.load());
             }
             UpdateTrackedActor();
         }
