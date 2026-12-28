@@ -420,7 +420,7 @@
                 const auto boneCount = skin->skinData->GetBoneCount();
                 std::uint32_t bodyBones = 0;
                 for (std::uint32_t i = 0; i < boneCount; ++i)
-                    bodyBones += skin->bones[i] && IsBodyBone(skin->bones[i]->name.c_str());
+                    bodyBones += IsBodyBone(BoneName(*skin, i));
                 // Baking a face can reduce a collision mesh to the bones of the face file (upper spine and head). The XML and
                 // distance tests decide then.
                 const bool baked = !source.wig && !IsPlayerTrack() && !source.xmlPaths.empty();

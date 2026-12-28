@@ -10,9 +10,8 @@ set(HCBF_COMMONLIB_PREFIX
     CACHE PATH "Shared CommonLibSSE-NG install prefix"
 )
 
-# HCBF targets the flat Skyrim SE/AE layout (not VR).
+# The runtimes (SE/AE, or SE/AE/VR in one DLL) are those of the installed CommonLibSSE-NG, whose CMake target defines them.
 add_compile_definitions(
-    EXCLUSIVE_SKYRIM_FLAT=1
     NOMINMAX
     WIN32_LEAN_AND_MEAN
 )

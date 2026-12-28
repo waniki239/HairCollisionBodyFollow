@@ -211,10 +211,11 @@
         const auto count = skin.skinData->GetBoneCount();
         const auto bodyCount = bodySkin->skinData->GetBoneCount();
         for (std::uint32_t i = 0; i < count; ++i) {
-            if (!skin.bones[i])
+            const std::string_view name = BoneName(skin, i);
+            if (name.empty())
                 continue;
             for (std::uint32_t j = 0; j < bodyCount; ++j) {
-                if (!bodySkin->bones[j] || bodySkin->bones[j]->name != skin.bones[i]->name)
+                if (name != BoneName(*bodySkin, j))
                     continue;
                 const auto transform = bodySkin->skinData->GetBoneDataSkinToBone(j).Invert() * skin.skinData->GetBoneDataSkinToBone(i);
                 const auto& t = transform.translate;

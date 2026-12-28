@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: CommonLibSSE-NG-install
-          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-all-static-md-1
 
       - name: Build CommonLibSSE-NG
         if: steps.commonlib.outputs.cache-hit != 'true'
@@ -60,10 +60,12 @@ jobs:
           git init -q commonlib
           git -C commonlib fetch -q --depth 1 https://github.com/alandtse/CommonLibVR.git $env:COMMONLIB_COMMIT
           git -C commonlib checkout -q FETCH_HEAD
+          git -C commonlib submodule update -q --init --depth 1 extern/openvr
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake -S commonlib -B commonlib-build -G "Visual Studio 17 2022" -A x64 `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows-static-md "-DVCPKG_OVERLAY_TRIPLETS=$PWD/hcbf/triplets" `
-            -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
+            -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build commonlib-build --config Release --parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -75,12 +77,23 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: CommonLibSSE-NG-install
-          key: commonlib-${{ env.COMMONLIB_COMMIT }}-flat-static-md-1
+          key: commonlib-${{ env.COMMONLIB_COMMIT }}-all-static-md-1
 
       - name: Build HCBF
         shell: cmd
         working-directory: hcbf
         run: BUILD-HCBF.bat < nul
+
+      # CommonLib with VR links the import library of openvr_api.dll. SE/AE players do not have that DLL, so HCBF must not need it.
+      - name: Check the DLL's dependencies
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          $dependents = & $dumpbin /dependents hcbf\build\Release\HairCollisionBodyFollow.dll
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dependents
+          if ($dependents -match "openvr_api") { Write-Error "HCBF depends on openvr_api.dll"; exit 1 }
 
       - name: Package
         shell: cmd

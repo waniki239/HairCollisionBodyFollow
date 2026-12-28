@@ -874,6 +874,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     }
     LoadRuntimeOptions();
     SKSE::log::info("[HCBF] build tag: {}", HCBF_BUILD_TAG);
+    SKSE::log::info("[HCBF] game: Skyrim {} {}", REL::Module::IsVR() ? "VR" : REL::Module::IsAE() ? "AE" : "SE", REL::Module::get().version().string("."sv));
     SKSE::log::info("[HCBF] HairCollisionBodyFollow loading (official FSMP; hair collision auto-detection={})", g_runtimeOptions.autoDetectHair);
     if (const auto* papyrus = SKSE::GetPapyrusInterface()) {
         if (!papyrus->Register(RegisterPapyrusFunctions)) {

@@ -15,20 +15,53 @@
 
     // RAII wrapper so an exception inside the locked region can never leave
     // NiSkinInstance::lock held (RaceMenu/renderer share this lock).
+    // Skyrim VR has no such lock: its NiSkinInstance ends where SE/AE keep it (0x68 bytes in all), so there is nothing to
+    // hold, and touching that address would damage foreign memory. HCBF itself reads and writes skins on one thread only.
     class SkinLockGuard {
     public:
         explicit SkinLockGuard(RE::NiSkinInstance& skin) :
-            cs_(reinterpret_cast<LPCRITICAL_SECTION>(&skin.lock))
+            cs_(REL::Module::IsVR() ? nullptr : reinterpret_cast<LPCRITICAL_SECTION>(reinterpret_cast<std::uintptr_t>(&skin) + kLockOffset))
         {
-            EnterCriticalSection(cs_);
+            if (cs_)
+                EnterCriticalSection(cs_);
         }
-        ~SkinLockGuard() { LeaveCriticalSection(cs_); }
+        ~SkinLockGuard()
+        {
+            if (cs_)
+                LeaveCriticalSection(cs_);
+        }
         SkinLockGuard(const SkinLockGuard&) = delete;
         SkinLockGuard& operator=(const SkinLockGuard&) = delete;
 
     private:
+        // By offset, because CommonLib leaves the member out of builds that include VR.
+        static constexpr std::uintptr_t kLockOffset = 0x60;
+#if defined(EXCLUSIVE_SKYRIM_FLAT)
+        static_assert(offsetof(RE::NiSkinInstance, lock) == kLockOffset);
+#endif
         LPCRITICAL_SECTION cs_;
     };
+
+    // Name of a skin's bone, "" when there is none. On VR an unresolved entry can point to the bone's name instead of a node
+    // (FSMP guards against the same). A real node starts with a vtable inside the game's own image.
+    const char* BoneName(const RE::NiSkinInstance& skin, std::uint32_t index)
+    {
+        const auto* bone = skin.bones ? skin.bones[index] : nullptr;
+        if (!bone)
+            return "";
+        if (REL::Module::IsVR()) {
+            const auto address = reinterpret_cast<std::uintptr_t>(bone);
+            if (address > 0x7FFFFFFEFFFF)
+                return "";
+            std::uintptr_t vtable = 0;
+            std::memcpy(&vtable, bone, sizeof(vtable));
+            const auto rdata = REL::Module::get().segment(REL::Segment::rdata);
+            if (vtable < rdata.address() || vtable >= rdata.address() + rdata.size())
+                return "";
+        }
+        const char* name = bone->name.c_str();
+        return name ? name : "";
+    }
 
     // True for a mesh that covers the torso. "BaseShape" is a common name, so gloves, boots and props are told apart by bones.
     bool HasTorsoBones(const RE::NiSkinInstance& skin)
@@ -38,8 +71,7 @@
         bool spine = false, lower = false;
         const auto count = skin.skinData->GetBoneCount();
         for (std::uint32_t i = 0; i < count; ++i) {
-            const char* text = !skin.bones[i] ? nullptr : skin.bones[i]->name.c_str();
-            const std::string_view name = text ? text : "";
+            const std::string_view name = BoneName(skin, i);
             spine |= name.starts_with("NPC Spine2");
             lower |= name.starts_with("NPC Pelvis") || name.find("Breast") != std::string_view::npos;
         }
