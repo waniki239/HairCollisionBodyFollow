@@ -17,6 +17,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -62,6 +64,7 @@ namespace {
 #include "../../src/detail/spatial_grid.inl"
 #include "../../src/detail/collision_fit.inl"
     void DumpFsmpMappingCsv(const FsmpBaselineCapture&, const BodyDeformationSnapshot&, const FsmpMappingSnapshot&) {}
+#include "../../src/detail/hole_fill.inl"
 #include "../../src/detail/body_mapping.inl"
 #include "../../src/detail/deformed_memory.inl"
 }
@@ -353,40 +356,50 @@ static void TestPartialBody()
 }
 
 // An outfit whose body mesh lacks the front . The vertices over the hole must stay where they are, whichever way the mapping was made.
-static BodyDeformationSnapshot BodyWithHole(const Shape& now, std::uint64_t generation)
-{
-    auto body = Body(now, generation);
-    std::erase_if(body.triangles, [&](const Triangle& t) {
-        const auto& p = body.baseline[t.a];
-        return p.y > 4.5f && p.z > 88.0f && p.z < 104.0f;
-    });
-    return body;
-}
-
 static void TestHoleInBody()
 {
     std::printf("outfit with a hole in its body mesh\n");
+    const auto naked = Build(kRest, 72, 60);
+    const auto holed = [&](const Shape& now, std::uint64_t generation, float half) {
+        auto body = Body(now, generation);
+        std::erase_if(body.triangles, [&](const Triangle& t) {
+            const auto& p = body.baseline[t.a];
+            return p.y > 0.0f && std::abs(p.x) < half && std::abs(p.z - 95.0f) < half;
+        });
+        body.naked = std::make_shared<const NakedBody>(NakedBody{naked.positions, naked.triangles});
+        return body;
+    };
     const auto hair = Hair(kRest);
     const auto full = Follow(hair, Body(kRest, 1));
-    const auto changed = Follow(hair, BodyWithHole(kRest, 2), &full.mapping);
+    const auto changed = Follow(hair, holed(kRest, 2, 3.5f), &full.mapping);
     CHECK(Logged("mode=remap-rest-anchor"), "carried over");
     CHECK(MaxDistance(changed.positions, hair.positions) < 0.05f, "moved by %.3f", MaxDistance(changed.positions, hair.positions));
 
-    const auto holed = BodyWithHole(kLarge, 2);
-    const auto worn = Follow(hair, holed, &full.mapping);
-    const auto loaded = Follow(hair, holed);
-    CHECK(MaxDistance(worn.positions, loaded.positions) < 0.1f, "outfit change and load differ by %.3f",
-          MaxDistance(worn.positions, loaded.positions));
-
-    // A second such outfit, a Body change and the full body again: nothing adds up.
-    const auto again = Follow(hair, BodyWithHole(kLarge, 3), &worn.mapping);
-    CHECK(MaxDistance(again.positions, worn.positions) < 0.001f, "second outfit %.4f", MaxDistance(again.positions, worn.positions));
-    const auto morphed = Follow(hair, BodyWithHole(kOther, 3), &again.mapping);
-    const auto fresh = Follow(hair, BodyWithHole(kOther, 3));
-    CHECK(MaxDistance(morphed.positions, fresh.positions) < 0.1f, "Body change %.3f", MaxDistance(morphed.positions, fresh.positions));
-    const auto undressed = Follow(hair, Body(kLarge, 4), &morphed.mapping);
-    const auto direct = Follow(hair, Body(kLarge, 4));
-    CHECK(MaxDistance(undressed.positions, direct.positions) < 0.1f, "full body again %.3f", MaxDistance(undressed.positions, direct.positions));
+    std::uint64_t generation = 10;
+    for (const Shape& now : {kLarge, kOther}) {
+        const auto truth = Follow(hair, Body(now, 1)).positions;  // the whole body is there
+        g_log.clear();
+        const auto worn = Follow(hair, holed(now, ++generation, 3.5f), &full.mapping);
+        CHECK(worn.mapping.holes && worn.mapping.holes->size() == 1 && worn.mapping.holes->front().maxWeightSum < kHoleMaxWeightSum, "no estimate");
+        auto rimOnly = worn.mapping;
+        rimOnly.holes = nullptr;
+        std::size_t invalid = 0;
+        const auto rim = ComputeRebuildPositions(holed(now, generation, 3.5f), rimOnly, invalid);
+        CHECK(MaxDistance(worn.positions, truth) < 0.5f && MaxDistance(worn.positions, truth) < 0.6f * MaxDistance(rim, truth),
+              "off the real body by %.3f, with the rim alone %.3f", MaxDistance(worn.positions, truth), MaxDistance(rim, truth));
+        // The same after loading, after another outfit of that kind, and with the anchors reused.
+        const auto loaded = Follow(hair, holed(now, generation, 3.5f));
+        CHECK(MaxDistance(worn.positions, loaded.positions) < 0.001f, "loaded %.4f", MaxDistance(worn.positions, loaded.positions));
+        const auto again = Follow(hair, holed(now, ++generation, 3.5f), &worn.mapping);
+        CHECK(MaxDistance(worn.positions, again.positions) < 0.001f, "again %.4f", MaxDistance(worn.positions, again.positions));
+        const auto reused = Follow(hair, holed(now, generation, 3.5f), &again.mapping);
+        CHECK(Logged("reuse-same-generation") && MaxDistance(worn.positions, reused.positions) < 0.001f, "reused %.4f", MaxDistance(worn.positions, reused.positions));
+        const auto whole = Follow(hair, Body(now, ++generation), &reused.mapping);
+        CHECK(!whole.mapping.holes && MaxDistance(whole.positions, truth) < 0.001f, "full body again %.4f", MaxDistance(whole.positions, truth));
+        // Too large for an estimate: the rim's movement, nothing wild.
+        const auto large = Follow(hair, holed(now, ++generation, 12.0f), &full.mapping);
+        CHECK(!large.mapping.holes && MaxDistance(large.positions, truth) < 8.0f, "large hole %.3f", MaxDistance(large.positions, truth));
+    }
 }
 
 // An outfit that has the whole body, but shapes it (seen in game: a bikini armour with a chest of its own). The collision has to

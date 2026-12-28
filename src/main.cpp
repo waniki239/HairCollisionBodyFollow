@@ -72,6 +72,7 @@
 #include <sstream>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <thread>
 #include <mutex>
@@ -457,6 +458,8 @@ namespace {
         Track().bodySnapshot.publish(std::move(snapshot));
         Track().bodySnapshotPublishedAtNs.store(SteadyNowNs(), std::memory_order_release);
     }
+
+#include "detail/hole_fill.inl"
 
 #include "detail/body_mapping.inl"
 
