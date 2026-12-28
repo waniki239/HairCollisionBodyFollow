@@ -269,6 +269,40 @@
         return false;
     }
 
+    // The unmorphed naked body (the skin of the NPC or race) with the same shape name. Null when it cannot be read or when
+    // the live Body is that body.
+    std::shared_ptr<const NakedBody> FindNakedBody(const ShapeState& state, std::string& path)
+    {
+        static std::unordered_map<std::string, std::shared_ptr<const NakedBody>> s_cache;  // by path + shape name, incl. failures
+        auto* actor = CurrentActor();
+        auto* skin = actor ? actor->GetSkin() : nullptr;
+        auto* addon = skin ? skin->GetArmorAddonByMask(actor->GetRace(), RE::BGSBipedObjectForm::BipedObjectSlot::kBody) : nullptr;
+        if (!addon)
+            return nullptr;
+        auto* base = actor->GetActorBase();
+        const auto sex = base && base->GetSex() == RE::SEX::kMale ? RE::SEX::kMale : RE::SEX::kFemale;
+        const char* model = addon->bipedModels[static_cast<std::size_t>(sex)].GetModel();
+        if (!model || !*model)
+            return nullptr;
+        for (const auto& variant : BuildWeightVariantPaths(NormalizeMeshPath(model))) {
+            auto [it, added] = s_cache.try_emplace(variant + "|" + state.shapeName);
+            if (added) {
+                const auto& candidate = GetRestCandidate(variant, state.shapeName);
+                if (candidate.loaded && candidate.shape.trianglesComplete && !candidate.shape.triangles.empty())
+                    it->second = std::make_shared<const NakedBody>(NakedBody{candidate.shape.positions, candidate.shape.triangles});
+            }
+            const auto& naked = it->second;
+            if (!naked)
+                continue;
+            if (naked->triangles == state.triangles && naked->positions.size() == state.baselineVertices.size() &&
+                std::memcmp(naked->positions.data(), state.baselineVertices.data(), naked->positions.size() * sizeof(Vec3)) == 0)
+                return nullptr;
+            path = variant;
+            return naked;
+        }
+        return nullptr;
+    }
+
     // Sets state.baselineVertices. Requires state.vertices and state.triangles to be
     // populated. Uses the unmorphed NIF rest shape when it validates; otherwise the
     // live surface (previous behavior) with a single WARN per live topology.
@@ -288,11 +322,16 @@
         if (ok && rest.size() == state.vertices.size()) {
             state.baselineVertices = std::move(rest);
             state.baselineIsRest = true;
+            std::string nakedPath;
+            state.naked = FindNakedBody(state, nakedPath);
+            if (state.naked)
+                why += " naked=" + nakedPath;
             SKSE::log::info("[HCBF][REST] baseline = unmorphed NIF rest shape site='{}' shape='{}' vertices={} {}",
                             site, state.shapeName, state.baselineVertices.size(), why);
         } else {
             state.baselineVertices = state.vertices;
             state.baselineIsRest = false;
+            state.naked = nullptr;
             const std::string key = std::to_string(state.vertices.size()) + ":" +
                                     std::to_string(HashTriangleList(state.triangles));
             if (s_warned.insert(key).second) {

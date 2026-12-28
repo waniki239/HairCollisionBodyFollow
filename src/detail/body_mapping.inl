@@ -91,6 +91,36 @@
         std::unordered_map<std::uint64_t, int> uses_;
     };
 
+    // Whether the outfit's body is the naked one with changes. A body of another kind must not be compared with it.
+    bool IsSameBodyOtherShape(const BodyDeformationSnapshot& body)
+    {
+        if (!body.naked || body.naked->positions.empty() || body.naked->triangles.empty())
+            return false;
+        const auto& naked = *body.naked;
+        const auto valid = [&](std::uint32_t i) { return i < naked.positions.size(); };
+        if (!std::all_of(naked.positions.begin(), naked.positions.end(), [](const Vec3& v) { return IsFiniteVec3(v); }) ||
+            !std::all_of(naked.triangles.begin(), naked.triangles.end(), [&](const Triangle& t) { return valid(t.a) && valid(t.b) && valid(t.c); }))
+            return false;
+        BodyTriangleSpatialGrid grid(naked.positions, naked.triangles);
+        std::vector<float> distances;
+        const auto step = std::max<std::size_t>(1, body.baseline.size() / 1000);
+        std::uint32_t stamp = 0;
+        for (std::size_t i = 0; i < body.baseline.size(); i += step) {
+            ClosestTrianglePoint closest{};
+            std::uint32_t triangle = 0;
+            if (!grid.FindClosest(body.baseline[i], naked.positions, naked.triangles, ++stamp, closest, triangle))
+                return false;
+            distances.push_back(std::sqrt(closest.distanceSquared));
+        }
+        const auto middle = distances.begin() + static_cast<std::ptrdiff_t>(distances.size() / 2);
+        std::nth_element(distances.begin(), middle, distances.end());
+        constexpr float kMaxMedian = 1.0f;
+        if (*middle <= kMaxMedian)
+            return true;
+        SKSE::log::info("[HCBF] the outfit's body is not the naked body in another shape (median distance {:.3f}); hair collision tied to it directly", *middle);
+        return false;
+    }
+
     bool BuildFsmpMapping(const FsmpBaselineCapture& fsmp,
                           const BodyDeformationSnapshot& body,
                           const FsmpMappingSnapshot* previous,
@@ -162,6 +192,24 @@
         // morphed, and projecting old live positions onto it would attach the vertices to the wrong places.
         const bool remapOnRestShape = reusePreviousAnchors && !reuseSameGenerationBarycentrics &&
             previous->anchorBaselineIsRest && body.baselineIsRest;
+
+        // Hair collisions are made for the naked body. An outfit can shape the body in its own way, so a mesh seen for the
+        // first time with the outfit on is tied to the naked body first and carried over from there, exactly as if the
+        // outfit had been put on later. Mapped directly, it would keep the naked shape and stand off the outfit's body.
+        if (!reusePreviousAnchors && body.baselineIsRest && IsSameBodyOtherShape(body)) {
+            BodyDeformationSnapshot naked;
+            naked.trackingEpoch = body.trackingEpoch;
+            naked.ownerFormId = body.ownerFormId;
+            naked.baseline = naked.positions = body.naked->positions;
+            naked.triangles = body.naked->triangles;
+            naked.baselineIsRest = true;  // generation 0: no Body of the game has it
+            FsmpMappingSnapshot onNaked;
+            if (BuildFsmpMapping(fsmp, naked, nullptr, onNaked)) {
+                onNaked.anchorsRefreshedForRemap = true;
+                onNaked.anchorBaselineVertexCount = std::max(onNaked.anchorBaselineVertexCount, body.baseline.size());
+                return BuildFsmpMapping(fsmp, body, &onNaked, out);
+            }
+        }
 
         const auto& mappingSurface = reusePreviousAnchors && !remapOnRestShape ? body.positions : body.baseline;
         if (!reusePreviousAnchors && !rebuildOnWiderRestBody) {

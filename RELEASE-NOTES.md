@@ -6,18 +6,20 @@
 - Outfits whose body is named with a number at the end, such as `3BA1` or `BaseShape1`, are followed too. Until now the hair
   collision did not follow the body while such an outfit was worn.
 - New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
-- Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
 - The log warns (`[HCBF][CHECK]`) when a hair collision is on the character but not followed, and lists the shapes of the hair when
   none can be used. `[HCBF][BODY]` lists the largest shapes of an unsupported body or outfit; since v0.6.1 it could be missing.
-- Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
-  need a restart of the game.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
-- Fixed parts of the hair collision being pulled aside after changing into an outfit whose body mesh leaves out what the
-  outfit covers.
 
 ## Changes in v0.6.4
 - Fixed hair chosen in RaceMenu that could stretch more and more, freeze and then snap back. HCBF could mistake an
   already deformed copy of the collision mesh for the original and deform it again (reported with FSMP 4.2.2 beta).
+- Fixed the hair collision standing off the body when a save was loaded with an outfit on whose body has another shape than the
+  naked one, for example another chest. It was right only after the outfit had been put on again.
+- Fixed parts of the hair collision being pulled aside after changing into an outfit whose body mesh leaves out what the
+  outfit covers.
+- Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
+  need a restart of the game.
+- Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.
 
 ## Changes in v0.6.3
 - Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
@@ -77,7 +79,7 @@
 - If you made the collision mesh larger on purpose to keep hair off thick outfits, set `FitToBody=0`.
 
 ## Upgrading from v0.4.x, v0.5.0 or v0.6.x
-Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on and `Shapes` is empty.
+Replace `HairCollisionBodyFollow.dll`. The new INI entries are optional; without them wig, follower and BHUNP support are on.
 
 ## Upgrading from v0.3.0
 Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults are used (detection on).
@@ -88,7 +90,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; a user reported that it runs on 1.5.97; no VR), 3BA body (BHUNP and GT SOFTBODY experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 reported working; no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
 
 ## Known limitations
 - Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.
@@ -99,7 +101,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
 - Followers with their own framework may not be recognised, if the game does not mark them as teammates.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in `[Body] Shapes`.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or `Exclude=` in HCBF).
 
