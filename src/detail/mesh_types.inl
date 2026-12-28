@@ -12,6 +12,12 @@
         bool operator==(const Triangle&) const = default;
     };
 
+    // The unmorphed naked body of the character, while an outfit with a body of its own is worn.
+    struct NakedBody {
+        std::vector<Vec3> positions;
+        std::vector<Triangle> triangles;
+    };
+
     struct BodyDeformationSnapshot {
         std::uint64_t generation{};
         std::uint64_t revision{};
@@ -23,6 +29,7 @@
         std::vector<Vec3> positions;
         std::vector<Triangle> triangles;
         bool baselineIsRest{false};  // baseline is the validated unmorphed NIF rest shape
+        std::shared_ptr<const NakedBody> naked;  // null: unknown, or the baseline is the naked body itself
     };
 
     struct FsmpBaselineCapture {

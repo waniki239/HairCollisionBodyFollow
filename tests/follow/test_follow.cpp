@@ -414,6 +414,63 @@ static void TestReshapedBody()
     CHECK(moved > 1.5f && worst < 0.35f, "moved %.3f, off the new body by %.3f", moved, worst);
 }
 
+// Loading a save with an outfit on must give the same shape as putting the outfit on (wrong up to v0.6.3).
+static void TestLoadedInOutfit()
+{
+    std::printf("save loaded with the outfit on\n");
+    const auto withNaked = [](BodyDeformationSnapshot body, const Shape& naked) {
+        const auto mesh = Build(naked, 72, 60);
+        body.naked = std::make_shared<const NakedBody>(NakedBody{mesh.positions, mesh.triangles});
+        return body;
+    };
+    auto naked = Body(kLarge, 1);
+    naked.baseline = naked.positions;
+    const auto outfit = [&](const Shape& rest, const Shape& now, std::uint64_t generation, bool hole) {
+        auto body = Body(rest, generation, 1, 73, 59);
+        body.baseline = body.positions;
+        body.positions = Build(now, 73, 59).positions;
+        if (hole)
+            std::erase_if(body.triangles, [&](const Triangle& t) {
+                const auto& p = body.baseline[t.a];
+                return p.y < -4.0f && p.z > 85.0f && p.z < 100.0f;
+            });
+        return withNaked(std::move(body), kLarge);
+    };
+    const Shape pressed = Torso(3.0f, -0.15f, 0.25f), pressedNow = Torso(4.5f, -0.05f, 0.35f);
+    for (const bool hole : {false, true}) {
+        for (const auto& hair : {Hair(kLarge), Outside(Hair(kLarge), 0.4f), Hair(kRest)}) {
+            const auto body = outfit(pressed, pressedNow, 2, hole);
+            const auto before = Follow(hair, naked);
+            const auto worn = Follow(hair, body, &before.mapping);
+            g_log.clear();
+            const auto loaded = Follow(hair, body);
+            CHECK(Logged("mode=remap-rest-anchor"), "not tied to the naked body");
+            CHECK(MaxDistance(loaded.positions, worn.positions) < 1.0e-3f, "hole=%d differ by %.4f", hole, MaxDistance(loaded.positions, worn.positions));
+            // Undressed afterwards, and dressed again.
+            const auto undressed = Follow(hair, naked, &loaded.mapping);
+            CHECK(MaxDistance(undressed.positions, before.positions) < 1.0e-3f, "naked again: %.4f", MaxDistance(undressed.positions, before.positions));
+            const auto again = Follow(hair, body, &undressed.mapping);
+            CHECK(MaxDistance(again.positions, worn.positions) < 1.0e-3f, "dressed again: %.4f", MaxDistance(again.positions, worn.positions));
+        }
+    }
+    // The outfit's own body is reported as the same surface, and the plain way stays as it was.
+    auto direct = outfit(pressed, pressedNow, 2, false);
+    direct.naked = nullptr;
+    const auto old = Follow(Hair(kLarge), direct);
+    const auto now = Follow(Hair(kLarge), outfit(pressed, pressedNow, 2, false));
+    CHECK(MaxDistance(old.positions, now.positions) > 1.0f, "the test must show the bug");
+    // A body of another kind is not used.
+    auto other = Body(kLarge, 3);
+    other.baseline = other.positions;
+    auto far = Build(kLarge, 72, 60);
+    for (auto& p : far.positions)
+        p.y += 12.0f;
+    other.naked = std::make_shared<const NakedBody>(NakedBody{far.positions, far.triangles});
+    g_log.clear();
+    Follow(Hair(kLarge), other);
+    CHECK(Logged("tied to it directly") && Logged("mode=initial-fsmp-to-body"), "another body was used");
+}
+
 static void TestNotReused()
 {
     std::printf("the mapping of another mesh is not reused\n");
@@ -735,6 +792,7 @@ int main()
     TestPartialBody();
     TestHoleInBody();
     TestReshapedBody();
+    TestLoadedInOutfit();
     TestNotReused();
     TestFit();
     TestBadInput();
