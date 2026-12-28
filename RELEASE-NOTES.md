@@ -2,7 +2,7 @@
 
 ## Changes in v0.7.0
 - Experimental: the body of GT SOFTBODY is followed like 3BA (shapes `Softbody` and `GTC`), so SMP hair made for 3BA collides with
-  the current body shape. Jiggle and dents of the soft body are not followed. Checked against its meshes, not tested in game yet.
+  the current body shape. Jiggle and dents of the soft body are not followed. Checked in game with its CBBE version only.
 - Outfits whose body is named with a number at the end, such as `3BA1` or `BaseShape1`, are followed too. Until now the hair
   collision did not follow the body while such an outfit was worn.
 - New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
