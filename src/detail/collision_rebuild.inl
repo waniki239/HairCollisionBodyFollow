@@ -361,7 +361,7 @@
                 ReadWigRestPositions(geometry, positions.size(), triangles, rest, restSource);
             if (known) {
                 // Our own result in a new mesh object. FSMP builds from what the mesh holds, so nothing has to be rebuilt.
-                SKSE::log::info("[HCBF][REBUILD] name='{}' already has HCBF's shape (another plugin copied the mesh)", name);
+                SKSE::log::info("[HCBF][REBUILD] name='{}' already has HCBF's shape (the mesh was replaced by a copy)", name);
                 capture->positions = *known;
             } else if (wig == WigRest::kFound) {
                 float maxSquared = 0.0f;
