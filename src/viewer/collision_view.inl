@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
+// Developer tool, only on the branch tool/collision-viewer: shows the hair collision in game. F11 switches the view.
+// Included by main.cpp inside its private namespace, after followers.inl.
+//
+// The UI task copies each followed mesh about four times a second (PublishCollisionView). Before every Present the copy is
+// posed with the current bones, exactly as FSMP does it, and projected with the game's camera. Nothing of the game is changed.
+
+    enum class ViewMode : int { kOff, kFront, kAll, kOriginal, kCount };
+    std::atomic<int> g_viewMode{0};
+
+    struct ViewMesh {
+        std::vector<Vec3> positions;  // coordinates of the mesh
+        std::vector<Vec3> original;   // the same without HCBF
+        std::vector<Triangle> triangles;
+        std::vector<std::array<float, 4>> weights;
+        std::vector<std::array<std::uint8_t, 4>> boneIndices;
+        std::vector<float> distances;  // to the Body's surface; empty before the first mapping
+        std::vector<RE::NiPointer<RE::NiAVObject>> bones;
+        std::vector<RE::NiTransform> skinToBone;
+    };
+
+    struct ViewStore {
+        std::mutex mutex;
+        std::vector<ViewMesh> meshes;
+    };
+    ViewStore& Views()
+    {
+        static auto& store = *new ViewStore();  // never destroyed: it holds objects of the game
+        return store;
+    }
+
+    float HalfToFloat(std::uint16_t half)
+    {
+        const int exponent = (half >> 10) & 0x1F;
+        const float mantissa = static_cast<float>(half & 0x3FF) / 1024.0f;
+        const float value = exponent == 0 ? std::ldexp(mantissa, -14) : std::ldexp(1.0f + mantissa, exponent - 15);
+        return (half & 0x8000) ? -value : value;
+    }
+
+    bool ReadViewMesh(const RebuildTarget& target, ViewMesh& out)
+    {
+        if (!target.capture || !target.skin || !target.skin->skinData || !target.skin->bones || !target.authored)
+            return false;
+        std::uint32_t stride = 0;
+        const auto* raw = RebuildVertexBuffer(target.authored.get(), stride);
+        const auto& part = target.authored->partitions[0];
+        const auto count = target.authored->vertexCount;
+        if (!raw || target.written.size() != count || target.capture->positions.size() != count ||
+            !part.vertexDesc.HasFlag(RE::BSGraphics::Vertex::VF_SKINNED))
+            return false;
+        const auto offset = part.vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_SKINNING);
+        if (offset + 12 > stride)
+            return false;
+        const auto boneCount = target.skin->skinData->GetBoneCount();
+        for (std::uint32_t b = 0; b < boneCount; ++b) {
+            out.bones.emplace_back(target.skin->bones[b]);
+            out.skinToBone.push_back(target.skin->skinData->GetBoneDataSkinToBone(b));
+        }
+        out.weights.resize(count);
+        out.boneIndices.resize(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            std::uint16_t halves[4];
+            std::memcpy(halves, raw + static_cast<std::size_t>(i) * stride + offset, sizeof(halves));
+            std::memcpy(out.boneIndices[i].data(), raw + static_cast<std::size_t>(i) * stride + offset + 8, 4);
+            for (int k = 0; k < 4; ++k)
+                out.weights[i][k] = k < part.bonesPerVertex ? HalfToFloat(halves[k]) : 0.0f;
+        }
+        out.positions = target.written;
+        out.original = target.capture->positions;
+        if (target.meshToBody)
+            TransformPositions(target.meshToBody->Invert(), out.original);
+        out.triangles = target.capture->triangles;
+        if (const auto it = Track().rebuildMappings.find(target.capture->bodyName);
+            it != Track().rebuildMappings.end() && it->second && it->second->vertices.size() == count) {
+            out.distances.reserve(count);
+            for (const auto& vertex : it->second->vertices)
+                out.distances.push_back(std::sqrt(LengthSquared(vertex.offset)));
+        }
+        return !out.triangles.empty();
+    }
+
+    void ClearCollisionView()
+    {
+        std::lock_guard lock(Views().mutex);
+        Views().meshes.clear();
+    }
+
+    // UI-task thread, after the checks of the player and the followers.
+    void PublishCollisionView()
+    {
+        std::vector<ViewMesh> meshes;
+        if (g_viewMode.load() != 0) {
+            const auto add = [&](const std::shared_ptr<ActorTrack>& track) {
+                TrackScope scope(track);
+                for (const auto& target : track->rebuildTargets) {
+                    ViewMesh mesh;
+                    if (ReadViewMesh(target, mesh))
+                        meshes.push_back(std::move(mesh));
+                    else if (ShouldLogWarningOnce("viewer:" + std::to_string(target.id)))
+                        SKSE::log::warn("[HCBF][VIEW] target={} cannot be shown", target.id);
+                }
+            };
+            add(g_playerTrack);
+            for (const auto& track : g_followerTracks)
+                add(track);
+        }
+        std::lock_guard lock(Views().mutex);
+        Views().meshes.swap(meshes);
+    }
+
+    void SwitchCollisionView()
+    {
+        const int mode = (g_viewMode.load() + 1) % static_cast<int>(ViewMode::kCount);
+        g_viewMode.store(mode);
+        static constexpr const char* kNames[] = {
+            "HCBF viewer: off", "HCBF viewer: collision, front", "HCBF viewer: collision, all", "HCBF viewer: without HCBF"};
+        SKSE::log::info("[HCBF][VIEW] {}", kNames[mode]);
+        if (const auto* tasks = SKSE::GetTaskInterface())
+            tasks->AddTask([mode] { RE::SendHUDMessage::ShowHUDMessage(kNames[mode]); });
+    }
+
+    bool ViewKeyPressed()
+    {
+        static bool wasDown = false;
+        DWORD process = 0;
+        ::GetWindowThreadProcessId(::GetForegroundWindow(), &process);
+        const bool down = process == ::GetCurrentProcessId() && (::GetAsyncKeyState(VK_F11) & 0x8000) != 0;
+        const bool pressed = down && !wasDown;
+        wasDown = down;
+        return pressed;
+    }
+
+    bool FillCollisionFrame(hcbf_viewer::Frame& frame)
+    {
+        if (ViewKeyPressed())
+            SwitchCollisionView();
+        const auto mode = static_cast<ViewMode>(g_viewMode.load());
+        if (mode == ViewMode::kOff)
+            return false;
+        auto* ui = RE::UI::GetSingleton();
+        auto* camera = RE::Main::WorldRootCamera();
+        if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MainMenu::MENU_NAME))
+            return false;
+        const auto& m = camera->GetRuntimeData().worldToCam;
+        frame.frontFacesOnly = mode != ViewMode::kAll;
+
+        std::lock_guard lock(Views().mutex);
+        std::vector<RE::NiTransform> pose;
+        for (const auto& mesh : Views().meshes) {
+            pose.clear();
+            for (std::size_t b = 0; b < mesh.bones.size(); ++b)
+                pose.push_back(mesh.bones[b] ? mesh.bones[b]->world * mesh.skinToBone[b] : RE::NiTransform{});
+            const auto& positions = mode == ViewMode::kOriginal ? mesh.original : mesh.positions;
+            const auto first = static_cast<std::uint32_t>(frame.vertices.size());
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                const RE::NiPoint3 p{positions[i].x, positions[i].y, positions[i].z};
+                RE::NiPoint3 world{};
+                float total = 0.0f;
+                for (int k = 0; k < 4; ++k) {
+                    const float weight = mesh.weights[i][k];
+                    const std::size_t bone = mesh.boneIndices[i][k];
+                    if (weight <= 0.0f || bone >= pose.size() || !mesh.bones[bone])
+                        continue;
+                    world += (pose[bone] * p) * weight;
+                    total += weight;
+                }
+                hcbf_viewer::Vertex vertex{};
+                if (total > 0.0f) {
+                    world = world / total;
+                    const auto row = [&](int r) { return m[r][0] * world.x + m[r][1] * world.y + m[r][2] * world.z + m[r][3]; };
+                    const float w = row(3);
+                    vertex.clip[0] = row(0);
+                    vertex.clip[1] = row(1);
+                    vertex.clip[2] = 0.5f * w;  // only cuts off what is behind the camera
+                    vertex.clip[3] = w;
+                } else {
+                    vertex.clip[3] = -1.0f;  // without bones: clipped away
+                }
+                float color[3]{0.35f, 0.65f, 1.0f};  // blue: the shape without HCBF, or not calculated yet
+                if (mode != ViewMode::kOriginal && !mesh.distances.empty()) {
+                    // Distance to the Body: 0 green, 1 yellow, 3 and more red.
+                    const float distance = mesh.distances[i];
+                    color[0] = std::clamp(distance, 0.0f, 1.0f);
+                    color[1] = 1.0f - std::clamp((distance - 1.0f) / 2.0f, 0.0f, 1.0f);
+                    color[2] = 0.0f;
+                }
+                std::copy_n(color, 3, vertex.color);
+                vertex.color[3] = 0.8f;
+                frame.vertices.push_back(vertex);
+            }
+            for (const auto& t : mesh.triangles) {
+                if (t.a < positions.size() && t.b < positions.size() && t.c < positions.size())
+                    frame.indices.insert(frame.indices.end(), {first + t.a, first + t.b, first + t.c});
+            }
+        }
+        return true;
+    }
+
+    void InstallCollisionView()
+    {
+        auto* renderer = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+        void* swapChain = renderer ? renderer->renderWindows[0].swapChain : nullptr;
+        const bool installed = hcbf_viewer::InstallOverlay(swapChain, &FillCollisionFrame,
+            [](const char* line) { SKSE::log::error("[HCBF][VIEW] {}", line); });
+        SKSE::log::info("[HCBF][VIEW] developer build with the collision viewer, not for release; F11 switches the view (installed={})", installed);
+    }

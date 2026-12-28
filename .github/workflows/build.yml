@@ -3,7 +3,7 @@ name: build
 
 on:
   push:
-    branches: ["feature/**", "ci/**"]
+    branches: ["feature/**", "ci/**", "tool/**"]
   workflow_dispatch:
 
 permissions:

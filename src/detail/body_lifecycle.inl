@@ -44,6 +44,7 @@
     }
 
     void UpdateFollowers();  // followers.inl
+    void PublishCollisionView();  // viewer/collision_view.inl
 
     // One check of the current actor: notices Body and hair changes and starts the work they need.
     void UpdateTrackedActor()
@@ -110,6 +111,7 @@
             }
             UpdateTrackedActor();
             UpdateFollowers();
+            PublishCollisionView();
             LogRebuildFrameTime();
             g_initialPlayerScanTaskQueued.store(false, std::memory_order_release);
         });

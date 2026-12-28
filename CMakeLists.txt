@@ -44,10 +44,12 @@ configure_file(
 
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
+    src/viewer/overlay_d3d.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/Plugin.cpp
 )
 
-target_link_libraries(${PROJECT_NAME} PUBLIC CommonLibSSE::CommonLibSSE)
+target_link_libraries(${PROJECT_NAME} PUBLIC CommonLibSSE::CommonLibSSE PRIVATE d3d11 dxgi d3dcompiler)
+set_source_files_properties(src/viewer/overlay_d3d.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_BINARY_DIR}/generated
