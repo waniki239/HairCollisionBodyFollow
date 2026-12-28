@@ -1,4 +1,8 @@
-# HairCollisionBodyFollow (HCBF) v0.6.3
+# HairCollisionBodyFollow (HCBF) v0.6.4
+
+## Changes in v0.6.4
+- Fixed hair chosen in RaceMenu that could stretch more and more, freeze and then snap back. HCBF could mistake an
+  already deformed copy of the collision mesh for the original and deform it again (reported with FSMP 4.2.2 beta).
 
 ## Changes in v0.6.3
 - Fixed a bug where the hair collision could stop following the body after changing outfits. It happened without any error; the log
