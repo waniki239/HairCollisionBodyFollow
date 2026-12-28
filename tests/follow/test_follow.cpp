@@ -352,8 +352,7 @@ static void TestPartialBody()
     CHECK(MaxDistance(kept.positions, full.positions) < 1.0e-3f, "off by %f", MaxDistance(kept.positions, full.positions));
 }
 
-// An outfit whose body mesh lacks the front (reported from the game: the chest was pressed flat after putting it on, but not
-// after loading). The vertices over the hole must stay where they are, whichever way the mapping was made.
+// An outfit whose body mesh lacks the front . The vertices over the hole must stay where they are, whichever way the mapping was made.
 static BodyDeformationSnapshot BodyWithHole(const Shape& now, std::uint64_t generation)
 {
     auto body = Body(now, generation);
@@ -388,6 +387,31 @@ static void TestHoleInBody()
     const auto undressed = Follow(hair, Body(kLarge, 4), &morphed.mapping);
     const auto direct = Follow(hair, Body(kLarge, 4));
     CHECK(MaxDistance(undressed.positions, direct.positions) < 0.1f, "full body again %.3f", MaxDistance(undressed.positions, direct.positions));
+}
+
+// An outfit that has the whole body, but shapes it (seen in game: a bikini armour with a chest of its own). The collision has to
+// lie on that body, not to keep the naked shape.
+static void TestReshapedBody()
+{
+    std::printf("outfit with a reshaped body\n");
+    const auto hair = Hair(kLarge);  // the naked body is the large one here
+    auto naked = Body(kLarge, 1);
+    naked.baseline = naked.positions;
+    const auto full = Follow(hair, naked);
+    auto pressed = Body(Torso(3.0f, -0.15f, 0.25f), 2, 1, 73, 59);
+    pressed.baseline = pressed.positions;
+    const auto worn = Follow(hair, pressed, &full.mapping);
+    BodyTriangleSpatialGrid grid(pressed.positions, pressed.triangles);
+    float worst = 0.0f, moved = 0.0f;
+    std::uint32_t stamp = 0;
+    for (std::size_t i = 0; i < worn.positions.size(); ++i) {
+        ClosestTrianglePoint closest{};
+        std::uint32_t triangle = 0;
+        CHECK(grid.FindClosest(worn.positions[i], pressed.positions, pressed.triangles, ++stamp, closest, triangle), "no surface");
+        worst = std::max(worst, std::sqrt(closest.distanceSquared));
+        moved = std::max(moved, Distance(worn.positions[i], hair.positions[i]));
+    }
+    CHECK(moved > 1.5f && worst < 0.35f, "moved %.3f, off the new body by %.3f", moved, worst);
 }
 
 static void TestNotReused()
@@ -710,6 +734,7 @@ int main()
     TestOldAnchors();
     TestPartialBody();
     TestHoleInBody();
+    TestReshapedBody();
     TestNotReused();
     TestFit();
     TestBadInput();
