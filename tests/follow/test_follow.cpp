@@ -602,7 +602,7 @@ static void TestSearch()
     CHECK(Find(&empty, "empty").size() == 1, "node without children");
 }
 
-// A plugin replaces the mesh by a copy after every rebuild (reported with v0.6.3): the shape must not drift.
+// The mesh is replaced by a copy after every rebuild (reported with v0.6.3): the shape must not drift.
 static void TestCopiedMesh()
 {
     std::printf("copied collision mesh\n");

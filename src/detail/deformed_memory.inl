@@ -3,7 +3,7 @@
 // Implementation partition: recognises a mesh that HCBF has deformed before. No game types, also used by tests/follow.
 // Included by main.cpp inside its private namespace, before collision_rebuild.inl.
 //
-// Another plugin can replace a collision mesh by a copy of what it holds at that moment. The copy looks like a new mesh, but
+// A collision mesh can be replaced by a copy of what it holds at that moment; what does it is not known. The copy looks like a new mesh, but
 // its positions are the deformed ones. Taking them for the authored shape would deform it again, once per replacement.
 
     class DeformedMeshMemory {
