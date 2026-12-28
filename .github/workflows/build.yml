@@ -20,6 +20,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # The collision viewer hooks the game's drawing. It belongs to tool/** only and must never reach a release.
+      - name: No viewer and no hooks
+        if: ${{ !startsWith(github.ref_name, 'tool/') }}
+        run: |
+          if [ -e src/viewer ] || grep -rnE 'viewer/|write_(call|branch|vfunc|thunk)|[Tt]rampoline|VirtualProtect|safe_write' src CMakeLists.txt; then
+            echo "::error::the viewer or a hook is in a branch that can be released"
+            exit 1
+          fi
       - name: Test the NIF reader
         run: |
           g++ -std=c++23 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
