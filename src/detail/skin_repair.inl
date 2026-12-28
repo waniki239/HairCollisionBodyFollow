@@ -197,7 +197,7 @@
         }
 
         // New weights, still with the Body's bone numbers
-        std::size_t far = 0;
+        std::size_t tooFar = 0;
         std::vector<std::uint32_t> slotOf(bodyBones, kNoBone);
         slotOf[bodySpine] = spine;
         std::vector<std::uint32_t> added;
@@ -207,7 +207,7 @@
             if (anchor.triangle < body->triangles.size() && LengthSquared(anchor.offset) <= kMaxRepairDistance * kMaxRepairDistance)
                 blended = BlendWeights(bodyWeights, body->triangles[anchor.triangle], anchor.barycentric, bodyTarget);
             if (blended.empty()) {
-                ++far;
+                ++tooFar;
                 blended = {{bodySpine, 1.0f}};
             }
             for (auto& [bone, weight] : blended) {
@@ -287,7 +287,7 @@
         repair.oldBones = skin.bones;
         repair.oldWorld = skin.boneWorldTransforms;
         SKSE::log::info("[HCBF][SKIN] name='{}' target={}: replacing the skin (bones {} -> {} in {} slots, {} vertices too far from the Body keep Spine2, matrices {} / {} bytes)",
-                        name, target.id, oldCount, oldCount + added.size(), count, far, skin.numMatrices, skin.allocatedSize);
+                        name, target.id, oldCount, oldCount + added.size(), count, tooFar, skin.numMatrices, skin.allocatedSize);
         FlushLog();  // tells where it stopped if the game does not like it
         {
             SkinLockGuard lock(skin);
