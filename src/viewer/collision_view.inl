@@ -193,10 +193,17 @@
         if (report)
             g_viewReportNs.store(0);
         frame.report = report;
-        // A magenta mark in the upper left corner: visible whenever the overlay itself reaches the screen.
-        for (const auto& [x, y] : {std::pair{-0.97f, 0.95f}, std::pair{-0.92f, 0.95f}, std::pair{-0.92f, 0.87f}, std::pair{-0.97f, 0.87f}})
-            frame.vertices.push_back({{x, y, 0.5f, 1.0f}, {1.0f, 0.0f, 1.0f, 1.0f}});
-        frame.indices.insert(frame.indices.end(), {0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0});
+        // A magenta mark in the upper right corner: visible whenever the overlay itself reaches the screen.
+        // Nested outlines, because everything is drawn as lines.
+        for (int ring = 0; ring < 8; ++ring) {
+            const float inset = 0.008f * static_cast<float>(ring);
+            const float left = 0.82f + inset, right = 0.96f - inset, top = 0.93f - inset * 1.6f, bottom = 0.70f + inset * 1.6f;
+            const auto first = static_cast<std::uint32_t>(frame.vertices.size());
+            for (const auto& [x, y] : {std::pair{left, top}, std::pair{right, top}, std::pair{right, bottom}, std::pair{left, bottom}})
+                frame.vertices.push_back({{x, y, 0.5f, 1.0f}, {1.0f, 0.0f, 1.0f, 1.0f}});
+            for (const std::uint32_t corner : {0u, 1u, 2u, 0u, 2u, 3u, 2u, 1u, 0u, 3u, 2u, 0u})
+                frame.indices.push_back(first + corner);
+        }
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::Main::WorldRootCamera();
         if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen("Main Menu")) {
