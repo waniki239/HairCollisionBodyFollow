@@ -32,32 +32,17 @@
         return store;
     }
 
-    float HalfToFloat(std::uint16_t half)
-    {
-        const int exponent = (half >> 10) & 0x1F;
-        const float mantissa = static_cast<float>(half & 0x3FF) / 1024.0f;
-        const float value = exponent == 0 ? std::ldexp(mantissa, -14) : std::ldexp(1.0f + mantissa, exponent - 15);
-        return (half & 0x8000) ? -value : value;
-    }
-
     bool ReadViewMesh(const RebuildTarget& target, ViewMesh& out)
     {
         if (!target.capture || !target.skin || !target.skin->skinData || !target.skin->bones || !target.authored)
             return false;
-        if (target.authored->numPartitions == 0)
+        const auto partition = SkinPartitionOf(*target.skin);
+        if (!partition || partition->numPartitions == 0)
             return false;
-        // Same reading as FSMP's. A dynamic shape keeps its positions elsewhere, so its buffer starts with the next element.
-        const auto& part = target.authored->partitions[0];
-        const auto count = target.authored->vertexCount;
-        const auto* raw = part.buffData ? part.buffData->rawVertexData : nullptr;
-        auto desc = part.vertexDesc;  // GetSize is not const
-        const std::uint32_t stride = desc.GetSize();
-        using Flag = RE::BSGraphics::Vertex;
-        std::uint32_t offset = desc.HasFlag(Flag::VF_VERTEX) ? 16 : 0;
-        for (const auto flag : {Flag::VF_UV, Flag::VF_UV_2, Flag::VF_NORMAL, Flag::VF_TANGENT, Flag::VF_COLORS})
-            offset += desc.HasFlag(flag) ? 4 : 0;
-        if (!raw || target.written.size() != count || target.capture->positions.size() != count ||
-            !desc.HasFlag(Flag::VF_SKINNED) || offset + 12 > stride)
+        const auto count = partition->vertexCount;
+        std::vector<VertexWeights> weights;
+        if (target.written.size() != count || target.capture->positions.size() != count ||
+            !ReadVertexWeights(&partition->partitions[0], count, weights))
             return false;
         const auto boneCount = target.skin->skinData->GetBoneCount();
         for (std::uint32_t b = 0; b < boneCount; ++b) {
@@ -67,11 +52,10 @@
         out.weights.resize(count);
         out.boneIndices.resize(count);
         for (std::uint32_t i = 0; i < count; ++i) {
-            std::uint16_t halves[4];
-            std::memcpy(halves, raw + static_cast<std::size_t>(i) * stride + offset, sizeof(halves));
-            std::memcpy(out.boneIndices[i].data(), raw + static_cast<std::size_t>(i) * stride + offset + 8, 4);
-            for (int k = 0; k < 4; ++k)
-                out.weights[i][k] = k < part.bonesPerVertex ? HalfToFloat(halves[k]) : 0.0f;
+            for (std::size_t k = 0; k < weights[i].size(); ++k) {
+                out.boneIndices[i][k] = static_cast<std::uint8_t>(weights[i][k].first);
+                out.weights[i][k] = weights[i][k].second;
+            }
         }
         out.positions = target.written;
         out.original = target.capture->positions;
@@ -278,7 +262,7 @@
             SKSE::log::info("[HCBF][VIEW] mode={} meshes={} publishes={} targets={} camera=({:.0f}, {:.0f}, {:.0f})",
                             static_cast<int>(mode), Views().meshes.size(), g_viewPublishes.load(), g_playerTrack->rebuildTargets.size(), t.x, t.y, t.z);
             for (int r = 0; r < 4; ++r)
-                SKSE::log::info("[HCBF][VIEW] camera matrix row {}: {:.5f} {:.5f} {:.5f} {:.3f}", r, m[r][0], m[r][1], m[r][2], m[r][3]);
+                SKSE::log::debug("[HCBF][VIEW] camera matrix row {}: {:.5f} {:.5f} {:.5f} {:.3f}", r, m[r][0], m[r][1], m[r][2], m[r][3]);
         }
         return true;
     }

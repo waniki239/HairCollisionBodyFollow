@@ -230,9 +230,15 @@
         return std::nullopt;
     }
 
+    // skin_repair.inl
+    bool RepairBakedSkin(RebuildTarget& target, const FsmpMappingSnapshot& mapping, const std::vector<Vec3>& positions);
+    void RestoreSkinRepair(RebuildTarget& target);
+    void VerifySkinRepair(RebuildTarget& target);
+
     // Puts the authored mesh back unless somebody else has replaced it meanwhile.
     void RestoreRebuildTarget(RebuildTarget& target)
     {
+        RestoreSkinRepair(target);
         if (target.dynamicData) {
             std::uint32_t stride = 0;
             RebuildMeshLock lock(target.geometry.get(), *target.skin);
@@ -598,6 +604,8 @@
             Track().rebuildMappings[result.mapping->bodyName] = result.mapping;
             if (it->meshToBody)
                 TransformPositions(it->meshToBody->Invert(), result.positions);
+            if (RepairBakedSkin(*it, *result.mapping, result.positions))
+                it->forceRebuild = true;
 
             float maxSquared = 0.0f;
             for (std::size_t i = 0; i < result.positions.size(); ++i)
@@ -657,6 +665,7 @@
         for (auto& target : Track().rebuildTargets) {
             if (target.disabled || target.appliedRevision == 0)
                 continue;
+            VerifySkinRepair(target);
             auto* partition = target.deformed ? target.deformed.get() : target.authored.get();
             {
                 RebuildMeshLock lock(target.geometry.get(), *target.skin);

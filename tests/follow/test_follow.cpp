@@ -64,6 +64,7 @@ namespace {
     void DumpFsmpMappingCsv(const FsmpBaselineCapture&, const BodyDeformationSnapshot&, const FsmpMappingSnapshot&) {}
 #include "../../src/detail/body_mapping.inl"
 #include "../../src/detail/deformed_memory.inl"
+#include "../../src/detail/skin_weights.inl"
 }
 
 static int g_failures = 0;
@@ -660,8 +661,39 @@ static void TestCopiedMesh()
     CHECK(!memory.Authored("player|hair", first), "old entries are dropped");
 }
 
+static void TestSkinWeights()
+{
+    std::printf("weights for baked collisions\n");
+    float worst = 0.0f;
+    for (int i = 0; i <= 10000; ++i) {
+        const float value = static_cast<float>(i) / 10000.0f;
+        worst = std::max(worst, std::abs(HalfToFloat(WeightToHalf(value)) - value));
+    }
+    CHECK(worst < 0.0005f && WeightToHalf(1.0f) == 0x3C00 && WeightToHalf(0.5f) == 0x3800, "half %.6f", worst);
+
+    const std::vector<VertexWeights> body{{{0, 1.0f}}, {{1, 0.5f}, {2, 0.5f}}, {{3, 1.0f}}};
+    const auto blended = BlendWeights(body, {0, 1, 2}, {0.5f, 0.5f, 0.0f}, {0, 1, 0, 3});  // bone 2 counts as bone 0
+    CHECK(blended.size() == 2 && blended[0].first == 0 && std::abs(blended[0].second - 0.75f) < 1e-5f, "blend %zu", blended.size());
+    CHECK(BlendWeights(body, {2, 2, 2}, {1.0f, 0.0f, 0.0f}, {0, 1, 2, kNoBone}).empty(), "a bone without a target");
+    const std::vector<VertexWeights> many{{{0, 0.3f}, {1, 0.25f}, {2, 0.2f}, {3, 0.15f}, {4, 0.1f}}};
+    const auto four = BlendWeights(many, {0, 0, 0}, {1.0f, 0.0f, 0.0f}, {0, 1, 2, 3, 4});
+    float total = 0.0f;
+    for (const auto& w : four)
+        total += w.second;
+    CHECK(four.size() == 4 && std::abs(total - 1.0f) < 1e-5f, "four bones %zu %.4f", four.size(), total);
+
+    const std::string shape = "<per-triangle-shape name=\"SMPA_Body\"><margin>1</margin></per-triangle-shape>";
+    const std::string heavy = "<bone-default><mass>0.3</mass></bone-default>";
+    CHECK(ShapeBonesStayFixed("<system>" + shape + heavy + "</system>", "smpa_body"), "shape first");
+    CHECK(!ShapeBonesStayFixed("<system>" + heavy + shape + "</system>", "smpa_body"), "shape after a mass");
+    CHECK(ShapeBonesStayFixed(heavy + "<bone-default><mass>0</mass></bone-default>" + shape, "smpa_body"), "mass reset");
+    CHECK(ShapeBonesStayFixed("<bone-default name=\"x\"><mass>1</mass></bone-default>" + shape, "smpa_body"), "named default");
+    CHECK(!ShapeBonesStayFixed("<!--" + shape + "-->", "smpa_body") && !ShapeBonesStayFixed(shape, "smpa_bod"), "absent");
+}
+
 int main()
 {
+    TestSkinWeights();
     TestCopiedMesh();
     TestSearch();
     TestBodyNames();
