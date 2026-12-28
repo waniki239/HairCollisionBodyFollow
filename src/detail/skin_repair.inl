@@ -12,7 +12,7 @@
 
     constexpr const char* kSpine2 = "NPC Spine2 [Spn2]";
     constexpr const char* kPelvis = "NPC Pelvis [Pelv]";
-    constexpr float kMaxRepairDistance = 2.0f;  // a vertex farther from the Body keeps Spine2
+    constexpr float kMaxRepairDistance = 8.0f;  // a vertex farther from the Body keeps Spine2; outfits leave holes
 
     struct SkinRepair {
         RE::NiPointer<RE::NiSkinData> oldData, newData;
