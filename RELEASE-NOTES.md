@@ -3,10 +3,9 @@
 ## Changes in v0.6.4
 - Fixed hair chosen in RaceMenu that could stretch more and more, freeze and then snap back. HCBF could mistake an
   already deformed copy of the collision mesh for the original and deform it again (reported with FSMP 4.2.2 beta).
-- Fixed the hair collision standing off the body when a save was loaded with an outfit on whose body has another shape than the
-  naked one, for example another chest. It was right only after the outfit had been put on again.
-- Fixed parts of the hair collision being pulled aside after changing into an outfit whose body mesh leaves out what the
-  outfit covers.
+- Outfits can leave out the part of the body they cover, for example the middle of each breast under a bikini armour. After
+  changing into such an outfit, the hair collision there was pulled to the rim of the hole. It now keeps its shape and moves as
+  estimated from the body around the hole. The shape is also the same after loading a save as after putting the outfit on.
 - Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
   need a restart of the game.
 - Followers without a supported body no longer keep others out when more followers are near than `[Followers] Max`.

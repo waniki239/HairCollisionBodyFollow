@@ -53,6 +53,15 @@
         Vec3 restOffset{};  // collision vertex minus restBodyPoint
     };
 
+    // Collision vertices over one hole of the body mesh, and the body vertices around it that tell how they move. See hole_fill.inl.
+    struct HolePatch {
+        std::vector<std::uint32_t> support;  // body vertices
+        std::vector<Vec3> rest;              // their unmorphed positions
+        std::vector<std::pair<std::uint32_t, float>> vertices;  // collision vertex, share of the estimate (the rest: the rim)
+        std::vector<float> weights;          // support.size() for each of `vertices`
+        float maxWeightSum{0.0f};
+    };
+
     struct FsmpMappingSnapshot {
         std::uint64_t bodyId{};
         std::uint64_t captureKey{};
@@ -68,4 +77,5 @@
         std::string bodyName;
         std::vector<Vec3> baselinePositions;
         std::vector<VertexMapping> vertices;
+        std::shared_ptr<const std::vector<HolePatch>> holes;  // null: none
     };
