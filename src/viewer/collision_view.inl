@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
-// Developer tool, only on the branch tool/collision-viewer: shows the hair collision in game. F11 switches the view.
+// Developer tool, only on the branch tool/collision-viewer: shows the hair collision in game. A key switches the view.
 // Included by main.cpp inside its private namespace, after followers.inl.
 //
 // The UI task copies each followed mesh about four times a second (PublishCollisionView). Before every Present the copy is
@@ -120,12 +120,54 @@
             tasks->AddTask([mode] { RE::SendHUDMessage::ShowHUDMessage(kNames[mode]); });
     }
 
+    int g_viewKey = VK_SCROLL;
+    std::string g_viewKeyName = "ScrollLock";
+
+    // [Viewer] Key= in the INI: F1-F24, A-Z, 0-9, Num0-Num9 or one of the names below. 0 = unknown.
+    int ViewKeyFromName(std::string name)
+    {
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        static constexpr std::pair<std::string_view, int> kKeys[] = {
+            {"SCROLLLOCK", VK_SCROLL}, {"PAUSE", VK_PAUSE}, {"INSERT", VK_INSERT}, {"DELETE", VK_DELETE}, {"HOME", VK_HOME},
+            {"END", VK_END}, {"PAGEUP", VK_PRIOR}, {"PAGEDOWN", VK_NEXT}, {"NUM*", VK_MULTIPLY}, {"NUM/", VK_DIVIDE},
+            {"NUM+", VK_ADD}, {"NUM-", VK_SUBTRACT}};
+        for (const auto& [key, code] : kKeys) {
+            if (name == key)
+                return code;
+        }
+        if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0])))
+            return name[0];
+        if (name.size() == 4 && name.starts_with("NUM") && name[3] >= '0' && name[3] <= '9')
+            return VK_NUMPAD0 + (name[3] - '0');
+        if ((name.size() == 2 || name.size() == 3) && name[0] == 'F') {
+            const int number = std::atoi(name.c_str() + 1);
+            if (number >= 1 && number <= 24)
+                return VK_F1 + number - 1;
+        }
+        return 0;
+    }
+
+    void ReadViewKey()
+    {
+        wchar_t text[32]{};
+        ::GetPrivateProfileStringW(L"Viewer", L"Key", L"ScrollLock", text, 32, g_configPath.c_str());
+        std::string name;
+        for (const wchar_t* c = text; *c && *c < 128; ++c)
+            name += static_cast<char>(*c);
+        if (const int key = ViewKeyFromName(name); key != 0) {
+            g_viewKey = key;
+            g_viewKeyName = name;
+        } else {
+            SKSE::log::warn("[HCBF][VIEW] unknown key '{}' in the INI; using {}", name, g_viewKeyName);
+        }
+    }
+
     bool ViewKeyPressed()
     {
         static bool wasDown = false;
         DWORD process = 0;
         ::GetWindowThreadProcessId(::GetForegroundWindow(), &process);
-        const bool down = process == ::GetCurrentProcessId() && (::GetAsyncKeyState(VK_F11) & 0x8000) != 0;
+        const bool down = process == ::GetCurrentProcessId() && (::GetAsyncKeyState(g_viewKey) & 0x8000) != 0;
         const bool pressed = down && !wasDown;
         wasDown = down;
         return pressed;
@@ -199,9 +241,10 @@
 
     void InstallCollisionView()
     {
+        ReadViewKey();
         auto* renderer = RE::BSGraphics::Renderer::GetRendererDataSingleton();
         void* swapChain = renderer ? renderer->renderWindows[0].swapChain : nullptr;
         const bool installed = hcbf_viewer::InstallOverlay(swapChain, &FillCollisionFrame,
             [](const char* line) { SKSE::log::error("[HCBF][VIEW] {}", line); });
-        SKSE::log::info("[HCBF][VIEW] developer build with the collision viewer, not for release; F11 switches the view (installed={})", installed);
+        SKSE::log::info("[HCBF][VIEW] developer build with the collision viewer, not for release; {} switches the view (installed={})", g_viewKeyName, installed);
     }
