@@ -37,6 +37,60 @@
         return fit;
     }
 
+    // The open edges of a surface: the rim of a hole. Vertices doubled at texture seams count as one.
+    class SurfaceRim {
+    public:
+        SurfaceRim(const std::vector<Vec3>& positions, const std::vector<Triangle>& triangles) :
+            triangles_(triangles), welded_(positions.size()), onRim_(positions.size(), false)
+        {
+            std::map<std::tuple<std::int64_t, std::int64_t, std::int64_t>, std::uint32_t> places;
+            const auto grid = [](float value) { return static_cast<std::int64_t>(std::llround(value * 1000.0f)); };
+            for (std::uint32_t i = 0; i < positions.size(); ++i)
+                welded_[i] = places.try_emplace({grid(positions[i].x), grid(positions[i].y), grid(positions[i].z)}, i).first->second;
+            for (const auto& t : triangles_) {
+                for (const auto& [a, b] : {std::pair{t.a, t.b}, std::pair{t.b, t.c}, std::pair{t.c, t.a}}) {
+                    if (a < welded_.size() && b < welded_.size())
+                        ++uses_[Edge(a, b)];
+                }
+            }
+            for (const auto& [edge, count] : uses_) {
+                if (count == 1)
+                    onRim_[edge >> 32] = onRim_[edge & 0xFFFFFFFFu] = true;
+            }
+        }
+
+        // Whether a point of the surface, given by its triangle, lies on an open edge.
+        bool Contains(std::uint32_t triangle, const Vec3& barycentric) const
+        {
+            constexpr float kZero = 1.0e-4f;
+            const auto& t = triangles_[triangle];
+            const std::pair<std::uint32_t, float> corners[] = {{t.a, barycentric.x}, {t.b, barycentric.y}, {t.c, barycentric.z}};
+            std::vector<std::uint32_t> used;
+            for (const auto& [vertex, weight] : corners) {
+                if (weight > kZero && vertex < welded_.size())
+                    used.push_back(vertex);
+            }
+            if (used.size() == 1)
+                return onRim_[welded_[used[0]]];
+            if (used.size() != 2)
+                return false;
+            const auto it = uses_.find(Edge(used[0], used[1]));
+            return it != uses_.end() && it->second == 1;
+        }
+
+    private:
+        std::uint64_t Edge(std::uint32_t a, std::uint32_t b) const
+        {
+            const std::uint64_t x = welded_[a], y = welded_[b];
+            return std::min(x, y) << 32 | std::max(x, y);
+        }
+
+        const std::vector<Triangle>& triangles_;
+        std::vector<std::uint32_t> welded_;
+        std::vector<bool> onRim_;
+        std::unordered_map<std::uint64_t, int> uses_;
+    };
+
     bool BuildFsmpMapping(const FsmpBaselineCapture& fsmp,
                           const BodyDeformationSnapshot& body,
                           const FsmpMappingSnapshot* previous,
@@ -155,6 +209,9 @@
         const auto gridBuildStartedAtNs = SteadyNowNs();
         if (!reuseSameGenerationBarycentrics)
             spatialGrid = std::make_unique<BodyTriangleSpatialGrid>(mappingSurface, body.triangles);
+        std::unique_ptr<SurfaceRim> rim;
+        if (remapOnRestShape)
+            rim = std::make_unique<SurfaceRim>(mappingSurface, body.triangles);
         const auto gridBuildElapsedMs = (SteadyNowNs() - gridBuildStartedAtNs) / 1.0e6;
         const auto nearestSearchStartedAtNs = SteadyNowNs();
         for (std::size_t i = 0; i < fsmp.positions.size(); ++i) {
@@ -197,13 +254,15 @@
                         query, mappingSurface, body.triangles, queryStamp, closest, closestTriangle))
                     return false;
                 bestDistanceSquared = closest.distanceSquared;
-                if (remapOnRestShape) {
-                    // Where the new Body has a hole (outfits leave out what they cover), the nearest surface is its edge.
-                    // Measured from the vertex itself, the offset bridges the hole; the old one would pull the vertex onto the edge.
+                if (rim && rim->Contains(closestTriangle, closest.barycentric)) {
+                    // The new Body has a hole here (outfits can leave out what they cover) and the nearest surface is its rim.
+                    // Measured from the vertex itself, the offset bridges the hole; the old one would pull the vertex onto
+                    // the rim. Elsewhere the old offset is right: the vertex follows a body the outfit has shaped otherwise.
                     const auto& anchor = previous->vertices[i];
                     offset = Subtract(Add(anchor.restBodyPoint, anchor.restOffset), closest.point);
                 } else {
-                    offset = reusePreviousAnchors ? previous->vertices[i].offset : Subtract(fsmpPosition, closest.point);
+                    offset = remapOnRestShape ? previous->vertices[i].restOffset :
+                        reusePreviousAnchors ? previous->vertices[i].offset : Subtract(fsmpPosition, closest.point);
                 }
             }
 

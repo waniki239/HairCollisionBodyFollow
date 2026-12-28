@@ -12,8 +12,8 @@
 - Hair that was judged as too far from one body is judged again after another body is worn or a save is loaded. Until now this could
   need a restart of the game.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
-- Fixed the hair collision being pressed flat in places after changing into an outfit whose body mesh leaves out what the
-  outfit covers. It was right again after loading a save.
+- Fixed parts of the hair collision being pulled aside after changing into an outfit whose body mesh leaves out what the
+  outfit covers.
 
 ## Changes in v0.6.4
 - Fixed hair chosen in RaceMenu that could stretch more and more, freeze and then snap back. HCBF could mistake an
