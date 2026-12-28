@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 waniki239. This file is part of HairCollisionBodyFollow (see LICENSE).
-// Developer tool, only on the branch tool/collision-viewer: draws wireframes over the finished picture, right before Present.
+// Developer tool, only on the branch tool/collision-viewer: draws wireframes together with the HUD.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -58,7 +58,6 @@ namespace {
 
     struct Resources {
         Com<ID3D11Device> device;
-        Com<ID3D11DeviceContext> context;
         Com<ID3D11VertexShader> vs;
         Com<ID3D11PixelShader> ps;
         Com<ID3D11InputLayout> layout;
@@ -75,7 +74,8 @@ namespace {
     PresentFn g_present{};
     IDXGISwapChain* g_swapChain{};
     FillFrame g_fill{};
-    ID3D11RenderTargetView* g_gameView{};
+    Tick g_tick{};
+    ID3D11DeviceContext* g_context{};
     LogLine g_log{};
     Resources* g_resources{};  // never freed: the game may tear D3D down before this DLL
     Frame* g_frame{};
@@ -92,14 +92,12 @@ namespace {
         return false;
     }
 
-    bool Create(IDXGISwapChain* swapChain)
+    bool Create()
     {
         auto& r = *g_resources;
         if (r.depth)
             return true;
-        if (!Check(swapChain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(r.device.Put())), "GetDevice"))
-            return false;
-        r.device->GetImmediateContext(r.context.Put());
+        g_context->GetDevice(r.device.Put());
         Com<ID3DBlob> vs, ps, errors;
         if (!Check(D3DCompile(kShader, sizeof(kShader) - 1, "viewer", nullptr, nullptr, "vs", "vs_4_0", 0, 0, vs.Put(), errors.Put()), "vertex shader") ||
             !Check(D3DCompile(kShader, sizeof(kShader) - 1, "viewer", nullptr, nullptr, "ps", "ps_4_0", 0, 0, ps.Put(), errors.Put()), "pixel shader") ||
@@ -128,8 +126,8 @@ namespace {
         target.SrcBlend = D3D11_BLEND_SRC_ALPHA;
         target.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
         target.BlendOp = D3D11_BLEND_OP_ADD;
-        target.SrcBlendAlpha = D3D11_BLEND_ZERO;
-        target.DestBlendAlpha = D3D11_BLEND_ONE;
+        target.SrcBlendAlpha = D3D11_BLEND_ONE;  // the HUD may be drawn into a texture of its own and blended later
+        target.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
         target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
         target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         if (!Check(r.device->CreateBlendState(&blend, r.blend.Put()), "CreateBlendState"))
@@ -152,10 +150,10 @@ namespace {
             capacity = desc.ByteWidth;
         }
         D3D11_MAPPED_SUBRESOURCE mapped{};
-        if (!Check(r.context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map"))
+        if (!Check(g_context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map"))
             return false;
         std::memcpy(mapped.pData, data, bytes);
-        r.context->Unmap(buffer.Get(), 0);
+        g_context->Unmap(buffer.Get(), 0);
         return true;
     }
 
@@ -229,23 +227,31 @@ namespace {
         Com<ID3D11DomainShader> ds_;
     };
 
-    void Draw(IDXGISwapChain* swapChain)
+    void Draw()
     {
-        if (!Create(swapChain))
+        if (!Create())
             return;
         auto& r = *g_resources;
         const auto& frame = *g_frame;
-        Com<ID3D11Texture2D> back;
+        auto* c = g_context;
         Com<ID3D11RenderTargetView> view;
-        if (!Check(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(back.Put())), "GetBuffer") ||
-            !Check(r.device->CreateRenderTargetView(back.Get(), nullptr, view.Put()), "CreateRenderTargetView") ||
-            !Upload(r.vertices, r.vertexBytes, frame.vertices.data(), frame.vertices.size() * sizeof(Vertex), D3D11_BIND_VERTEX_BUFFER) ||
-            !Upload(r.indices, r.indexBytes, frame.indices.data(), frame.indices.size() * sizeof(std::uint32_t), D3D11_BIND_INDEX_BUFFER))
+        c->OMGetRenderTargets(1, view.Put(), nullptr);
+        if (!view) {
+            if (frame.report)
+                g_log("no render target is bound while the HUD is drawn");
+            return;
+        }
+        Com<ID3D11Resource> resource;
+        view->GetResource(resource.Put());
+        Com<ID3D11Texture2D> texture;
+        if (!Check(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(texture.Put())), "HUD texture"))
             return;
         D3D11_TEXTURE2D_DESC desc{};
-        back->GetDesc(&desc);
+        texture->GetDesc(&desc);
+        if (!Upload(r.vertices, r.vertexBytes, frame.vertices.data(), frame.vertices.size() * sizeof(Vertex), D3D11_BIND_VERTEX_BUFFER) ||
+            !Upload(r.indices, r.indexBytes, frame.indices.data(), frame.indices.size() * sizeof(std::uint32_t), D3D11_BIND_INDEX_BUFFER))
+            return;
 
-        auto* c = r.context.Get();
         SavedState saved(c);
         const UINT stride = sizeof(Vertex), offset = 0;
         const float factor[4]{};
@@ -271,47 +277,48 @@ namespace {
             c->DrawIndexed(static_cast<UINT>(frame.indices.size()), 0, 0);
         }
         if (frame.report) {
-            Com<ID3D11Resource> game;
-            if (g_gameView)
-                g_gameView->GetResource(game.Put());
-            Com<ID3D11Device> gameDevice;
-            if (g_gameView)
-                g_gameView->GetDevice(gameDevice.Put());
-            char line[320];
-            std::snprintf(line, sizeof(line),
-                "drawn: back buffer %ux%u format=%u samples=%u bind=0x%X, game target %s, same device=%d, removed=0x%08lX, indices=%zu",
+            Com<ID3D11Texture2D> back;
+            g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(back.Put()));
+            char line[256];
+            std::snprintf(line, sizeof(line), "drawn with the HUD: target %ux%u format=%u samples=%u bind=0x%X, %s, indices=%zu",
                 desc.Width, desc.Height, static_cast<unsigned>(desc.Format), desc.SampleDesc.Count, desc.BindFlags,
-                !game ? "unknown" : game.Get() == static_cast<ID3D11Resource*>(back.Get()) ? "is the back buffer" : "is another texture",
-                gameDevice.Get() == r.device.Get(), static_cast<unsigned long>(r.device->GetDeviceRemovedReason()), frame.indices.size());
+                back.Get() == texture.Get() ? "the back buffer" : "a texture of its own", frame.indices.size());
             g_log(line);
         }
     }
 
     HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT interval, UINT flags)
     {
-        if (swapChain == g_swapChain && !g_failed && !(flags & DXGI_PRESENT_TEST)) {
-            try {
-                g_frame->vertices.clear();
-                g_frame->indices.clear();
-                g_frame->report = false;
-                if (g_fill(*g_frame) && !g_frame->vertices.empty() && !g_frame->indices.empty())
-                    Draw(swapChain);
-            } catch (...) {
-                g_failed = true;
-                g_log("exception while drawing; the viewer is off");
-            }
-        }
+        if (swapChain == g_swapChain && !(flags & DXGI_PRESENT_TEST))
+            g_tick();
         return g_present(swapChain, interval, flags);
     }
 }
 
-bool hcbf_viewer::InstallOverlay(void* swapChain, void* gameView, FillFrame fill, LogLine log)
+void hcbf_viewer::DrawOverlay()
 {
-    if (!swapChain || !fill || !log || g_swapChain)
+    if (g_failed || !g_frame)
+        return;
+    try {
+        g_frame->vertices.clear();
+        g_frame->indices.clear();
+        g_frame->report = false;
+        if (g_fill(*g_frame) && !g_frame->vertices.empty() && !g_frame->indices.empty())
+            Draw();
+    } catch (...) {
+        g_failed = true;
+        g_log("exception while drawing; the viewer is off");
+    }
+}
+
+bool hcbf_viewer::InstallOverlay(void* swapChain, void* deviceContext, Tick tick, FillFrame fill, LogLine log)
+{
+    if (!swapChain || !deviceContext || !tick || !fill || !log || g_swapChain)
         return false;
     g_swapChain = static_cast<IDXGISwapChain*>(swapChain);
+    g_context = static_cast<ID3D11DeviceContext*>(deviceContext);
+    g_tick = tick;
     g_fill = fill;
-    g_gameView = static_cast<ID3D11RenderTargetView*>(gameView);
     g_log = log;
     g_resources = new Resources();
     g_frame = new Frame();

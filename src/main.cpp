@@ -34,6 +34,7 @@
 #include <RE/S/Sexes.h>
 #include <RE/V/VertexDesc.h>
 #include <RE/B/BSTEvent.h>
+#include <RE/H/HUDMenu.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/M/Main.h>
 #include <RE/N/NiCamera.h>

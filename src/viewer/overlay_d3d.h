@@ -19,10 +19,14 @@ namespace hcbf_viewer {
         bool report{false};  // log how this frame was drawn
     };
 
-    // Called before each Present on the render thread. Returns false when nothing is to be drawn.
-    using FillFrame = bool (*)(Frame& frame);
+    using FillFrame = bool (*)(Frame& frame);  // false: nothing to draw
     using LogLine = void (*)(const char* line);
+    using Tick = void (*)();
 
-    // gameView: the game's own render target view of the back buffer, only compared.
-    bool InstallOverlay(void* swapChain, void* gameView, FillFrame fill, LogLine log);
+    // tick runs before every Present of the game's swap chain.
+    bool InstallOverlay(void* swapChain, void* deviceContext, Tick tick, FillFrame fill, LogLine log);
+
+    // Draws into the render target that is bound now. Called right after the game has drawn its HUD, so the picture takes the
+    // same way to the screen as the HUD, also with frame generation. Drawing at Present was not seen there.
+    void DrawOverlay();
 }

@@ -3,7 +3,7 @@
 // Developer tool, only on the branch tool/collision-viewer: shows the hair collision in game. A key switches the view.
 // Included by main.cpp inside its private namespace, after followers.inl.
 //
-// The UI task copies each followed mesh about four times a second (PublishCollisionView). Before every Present the copy is
+// The UI task copies each followed mesh about four times a second (PublishCollisionView). With every HUD the copy is
 // posed with the current bones, exactly as FSMP does it, and projected with the game's camera. Nothing of the game is changed.
 
     enum class ViewMode : int { kOff, kFront, kAll, kOriginal, kCount };
@@ -44,15 +44,20 @@
     {
         if (!target.capture || !target.skin || !target.skin->skinData || !target.skin->bones || !target.authored)
             return false;
-        std::uint32_t stride = 0;
-        const auto* raw = RebuildVertexBuffer(target.authored.get(), stride);
+        if (target.authored->numPartitions == 0)
+            return false;
+        // Same reading as FSMP's. A dynamic shape keeps its positions elsewhere, so its buffer starts with the next element.
         const auto& part = target.authored->partitions[0];
         const auto count = target.authored->vertexCount;
+        const auto* raw = part.buffData ? part.buffData->rawVertexData : nullptr;
+        auto desc = part.vertexDesc;  // GetSize is not const
+        const std::uint32_t stride = desc.GetSize();
+        using Flag = RE::BSGraphics::Vertex;
+        std::uint32_t offset = desc.HasFlag(Flag::VF_VERTEX) ? 16 : 0;
+        for (const auto flag : {Flag::VF_UV, Flag::VF_UV_2, Flag::VF_NORMAL, Flag::VF_TANGENT, Flag::VF_COLORS})
+            offset += desc.HasFlag(flag) ? 4 : 0;
         if (!raw || target.written.size() != count || target.capture->positions.size() != count ||
-            !part.vertexDesc.HasFlag(RE::BSGraphics::Vertex::VF_SKINNED))
-            return false;
-        const auto offset = part.vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_SKINNING);
-        if (offset + 12 > stride)
+            !desc.HasFlag(Flag::VF_SKINNED) || offset + 12 > stride)
             return false;
         const auto boneCount = target.skin->skinData->GetBoneCount();
         for (std::uint32_t b = 0; b < boneCount; ++b) {
@@ -180,8 +185,6 @@
 
     bool FillCollisionFrame(hcbf_viewer::Frame& frame)
     {
-        if (ViewKeyPressed())
-            SwitchCollisionView();
         const auto mode = static_cast<ViewMode>(g_viewMode.load());
         if (mode == ViewMode::kOff)
             return false;
@@ -273,12 +276,30 @@
         return true;
     }
 
+    struct HudDrawHook {
+        static void PostDisplay(RE::HUDMenu* menu)
+        {
+            original(menu);
+            hcbf_viewer::DrawOverlay();
+        }
+        static inline REL::Relocation<decltype(PostDisplay)> original;
+    };
+
     void InstallCollisionView()
     {
         ReadViewKey();
         auto* renderer = RE::BSGraphics::Renderer::GetRendererDataSingleton();
         void* swapChain = renderer ? renderer->renderWindows[0].swapChain : nullptr;
-        const bool installed = hcbf_viewer::InstallOverlay(swapChain, renderer ? renderer->renderWindows[0].renderView : nullptr, &FillCollisionFrame,
+        const bool installed = hcbf_viewer::InstallOverlay(swapChain, renderer ? renderer->context : nullptr,
+            [] {
+                if (ViewKeyPressed())
+                    SwitchCollisionView();
+            },
+            &FillCollisionFrame,
             [](const char* line) { SKSE::log::info("[HCBF][VIEW] {}", line); });
+        if (installed) {
+            REL::Relocation<std::uintptr_t> table{ RE::VTABLE_HUDMenu[0] };
+            HudDrawHook::original = table.write_vfunc(0x06, HudDrawHook::PostDisplay);
+        }
         SKSE::log::info("[HCBF][VIEW] developer build with the collision viewer, not for release; {} switches the view (installed={})", g_viewKeyName, installed);
     }
