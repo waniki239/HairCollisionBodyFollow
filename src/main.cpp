@@ -117,6 +117,8 @@ namespace {
 
 #include "detail/mesh_types.inl"
 
+#include "detail/skin_weights.inl"
+
     struct ShapeState {
         RE::BSGeometry* geometry{}; // identity only; refreshed during each tree walk
         RE::NiPointer<RE::NiSkinInstance> skin;
@@ -800,6 +802,8 @@ namespace {
 #include "detail/collision_rebuild.inl"
 
 #include "detail/hair_detect.inl"
+
+#include "detail/skin_repair.inl"
 
 #include "detail/status_log.inl"
 

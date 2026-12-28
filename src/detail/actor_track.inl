@@ -7,6 +7,8 @@
 // FSMP and Papyrus always mean the player. Tracks are owned by the UI-task thread; a worker holds a reference to its track
 // and only uses it to log and to clear the "job active" flags.
 
+    struct SkinRepair;  // skin_repair.inl
+
     struct RebuildTarget {
         std::uint64_t id{};
         RE::NiPointer<RE::BSGeometry> geometry;
@@ -26,6 +28,8 @@
         // The mesh already differed from its file (RaceMenu morphs a wig itself). FSMP may have read it before that, so
         // the first result is written and rebuilt even when it changes nothing.
         bool forceRebuild{false};
+        std::shared_ptr<SkinRepair> skinRepair;
+        bool skinRepairTried{false};
     };
 
     enum class HairVerdict { kRejected, kPending, kTooFar, kAccepted };
