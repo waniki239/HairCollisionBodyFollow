@@ -140,7 +140,7 @@
             return false;
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::Main::WorldRootCamera();
-        if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MainMenu::MENU_NAME))
+        if (!ui || !camera || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen("Main Menu"))
             return false;
         const auto& m = camera->GetRuntimeData().worldToCam;
         frame.frontFacesOnly = mode != ViewMode::kAll;

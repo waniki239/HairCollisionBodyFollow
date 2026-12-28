@@ -36,7 +36,6 @@
 #include <RE/B/BSTEvent.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/M/Main.h>
-#include <RE/M/MainMenu.h>
 #include <RE/N/NiCamera.h>
 #include <RE/R/Renderer.h>
 #include <RE/S/SendHUDMessage.h>
