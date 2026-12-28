@@ -41,8 +41,9 @@
     class SurfaceRim {
     public:
         SurfaceRim(const std::vector<Vec3>& positions, const std::vector<Triangle>& triangles) :
-            triangles_(triangles), welded_(positions.size()), onRim_(positions.size(), false)
+            triangles_(triangles), welded_(positions.size()), onRim_(positions.size(), false), parent_(positions.size())
         {
+            std::iota(parent_.begin(), parent_.end(), 0u);
             std::map<std::tuple<std::int64_t, std::int64_t, std::int64_t>, std::uint32_t> places;
             const auto grid = [](float value) { return static_cast<std::int64_t>(std::llround(value * 1000.0f)); };
             for (std::uint32_t i = 0; i < positions.size(); ++i)
@@ -54,13 +55,15 @@
                 }
             }
             for (const auto& [edge, count] : uses_) {
-                if (count == 1)
+                if (count == 1) {
                     onRim_[edge >> 32] = onRim_[edge & 0xFFFFFFFFu] = true;
+                    Join(static_cast<std::uint32_t>(edge >> 32), static_cast<std::uint32_t>(edge & 0xFFFFFFFFu));
+                }
             }
         }
 
-        // Whether a point of the surface, given by its triangle, lies on an open edge.
-        bool Contains(std::uint32_t triangle, const Vec3& barycentric) const
+        // The rim a point of the surface, given by its triangle, lies on. Each hole has a number of its own.
+        std::optional<std::uint32_t> At(std::uint32_t triangle, const Vec3& barycentric)
         {
             constexpr float kZero = 1.0e-4f;
             const auto& t = triangles_[triangle];
@@ -70,15 +73,26 @@
                 if (weight > kZero && vertex < welded_.size())
                     used.push_back(vertex);
             }
-            if (used.size() == 1)
-                return onRim_[welded_[used[0]]];
-            if (used.size() != 2)
-                return false;
-            const auto it = uses_.find(Edge(used[0], used[1]));
-            return it != uses_.end() && it->second == 1;
+            bool rim = false;
+            if (used.size() == 1) {
+                rim = onRim_[welded_[used[0]]];
+            } else if (used.size() == 2) {
+                const auto it = uses_.find(Edge(used[0], used[1]));
+                rim = it != uses_.end() && it->second == 1;
+            }
+            return rim ? std::optional(Root(welded_[used[0]])) : std::nullopt;
         }
 
     private:
+        std::uint32_t Root(std::uint32_t i)
+        {
+            while (parent_[i] != i)
+                i = parent_[i] = parent_[parent_[i]];
+            return i;
+        }
+
+        void Join(std::uint32_t a, std::uint32_t b) { parent_[Root(a)] = Root(b); }
+
         std::uint64_t Edge(std::uint32_t a, std::uint32_t b) const
         {
             const std::uint64_t x = welded_[a], y = welded_[b];
@@ -88,6 +102,7 @@
         const std::vector<Triangle>& triangles_;
         std::vector<std::uint32_t> welded_;
         std::vector<bool> onRim_;
+        std::vector<std::uint32_t> parent_;
         std::unordered_map<std::uint64_t, int> uses_;
     };
 
@@ -260,6 +275,7 @@
         std::unique_ptr<SurfaceRim> rim;
         if (remapOnRestShape)
             rim = std::make_unique<SurfaceRim>(mappingSurface, body.triangles);
+        std::map<std::uint32_t, std::vector<HoleQuery>> holes;
         const auto gridBuildElapsedMs = (SteadyNowNs() - gridBuildStartedAtNs) / 1.0e6;
         const auto nearestSearchStartedAtNs = SteadyNowNs();
         for (std::size_t i = 0; i < fsmp.positions.size(); ++i) {
@@ -302,12 +318,14 @@
                         query, mappingSurface, body.triangles, queryStamp, closest, closestTriangle))
                     return false;
                 bestDistanceSquared = closest.distanceSquared;
-                if (rim && rim->Contains(closestTriangle, closest.barycentric)) {
+                if (const auto hole = rim ? rim->At(closestTriangle, closest.barycentric) : std::nullopt) {
                     // The new Body has a hole here (outfits can leave out what they cover) and the nearest surface is its rim.
                     // Measured from the vertex itself, the offset bridges the hole; the old one would pull the vertex onto
                     // the rim. Elsewhere the old offset is right: the vertex follows a body the outfit has shaped otherwise.
                     const auto& anchor = previous->vertices[i];
                     offset = Subtract(Add(anchor.restBodyPoint, anchor.restOffset), closest.point);
+                    if (const float gap = std::sqrt(closest.distanceSquared); gap > kHoleMinGap && gap < kHoleMaxGap)
+                        holes[*hole].push_back({static_cast<std::uint32_t>(i), anchor.restBodyPoint, gap});
                 } else {
                     offset = remapOnRestShape ? previous->vertices[i].restOffset :
                         reusePreviousAnchors ? previous->vertices[i].offset : Subtract(fsmpPosition, closest.point);
@@ -328,6 +346,21 @@
             distanceOver2 += distance > 2.0f;
             distanceOver5 += distance > 5.0f;
             distanceOver10 += distance > 10.0f;
+        }
+        if (reuseSameGenerationBarycentrics) {
+            out.holes = previous->holes;
+        } else if (!holes.empty()) {
+            std::vector<HolePatch> patches;
+            for (const auto& [rimId, queries] : holes) {
+                if (auto patch = BuildHolePatch(queries, body.baseline); !patch.vertices.empty()) {
+                    SKSE::log::info("[HCBF] hole in the body mesh: {} of {} collision vertices over it move as estimated from {} body vertices around it (largest gap {:.2f}, weight sum {:.2f})",
+                                    patch.vertices.size(), queries.size(), patch.support.size(),
+                                    std::max_element(queries.begin(), queries.end(), [](const auto& a, const auto& b) { return a.gap < b.gap; })->gap, patch.maxWeightSum);
+                    patches.push_back(std::move(patch));
+                }
+            }
+            if (!patches.empty())
+                out.holes = std::make_shared<const std::vector<HolePatch>>(std::move(patches));
         }
         const auto nearestSearchElapsedMs = (SteadyNowNs() - nearestSearchStartedAtNs) / 1.0e6;
         const auto mappingBuildElapsedMs = (SteadyNowNs() - mappingBuildStartedAtNs) / 1.0e6;
@@ -396,6 +429,22 @@
             }
             vertex.closestBodyPoint = point;
             out[i] = result;
+        }
+        if (mapping.holes) {
+            for (const auto& patch : *mapping.holes) {
+                if (std::any_of(patch.support.begin(), patch.support.end(), [&](std::uint32_t i) { return i >= body.positions.size(); }))
+                    continue;
+                for (std::size_t i = 0; i < patch.vertices.size(); ++i) {
+                    const auto [index, share] = patch.vertices[i];
+                    Vec3 move{};
+                    for (std::size_t j = 0; j < patch.support.size(); ++j)
+                        move = Add(move, Multiply(Subtract(body.positions[patch.support[j]], patch.rest[j]), patch.weights[i * patch.support.size() + j]));
+                    const auto& vertex = mapping.vertices[index];
+                    const Vec3 estimated = Add(Add(vertex.restBodyPoint, vertex.restOffset), move);
+                    if (IsFiniteVec3(estimated))
+                        out[index] = Add(Multiply(estimated, share), Multiply(out[index], 1.0f - share));
+                }
+            }
         }
         mapping.anchorsRefreshedForRemap = invalid == 0;
         return out;

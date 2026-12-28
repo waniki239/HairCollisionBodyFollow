@@ -67,6 +67,12 @@
             out.distances.reserve(count);
             for (const auto& vertex : it->second->vertices)
                 out.distances.push_back(std::sqrt(LengthSquared(vertex.offset)));
+            if (it->second->holes) {
+                for (const auto& patch : *it->second->holes) {
+                    for (const auto& [index, share] : patch.vertices)
+                        out.distances[index] = -1.0f;  // no body surface here
+                }
+            }
         }
         return !out.triangles.empty();
     }
@@ -233,10 +239,11 @@
                 float color[3]{0.35f, 0.65f, 1.0f};  // blue: the shape without HCBF, or not calculated yet
                 if (mode != ViewMode::kOriginal && !mesh.distances.empty()) {
                     // Distance to the Body: 0 green, 1 yellow, 3 and more red.
+                    // Grey: over a hole of the outfit's body mesh.
                     const float distance = mesh.distances[i];
-                    color[0] = std::clamp(distance, 0.0f, 1.0f);
-                    color[1] = 1.0f - std::clamp((distance - 1.0f) / 2.0f, 0.0f, 1.0f);
-                    color[2] = 0.0f;
+                    color[0] = distance < 0.0f ? 0.75f : std::clamp(distance, 0.0f, 1.0f);
+                    color[1] = distance < 0.0f ? 0.75f : 1.0f - std::clamp((distance - 1.0f) / 2.0f, 0.0f, 1.0f);
+                    color[2] = distance < 0.0f ? 0.75f : 0.0f;
                 }
                 std::copy_n(color, 3, vertex.color);
                 vertex.color[3] = 0.8f;
