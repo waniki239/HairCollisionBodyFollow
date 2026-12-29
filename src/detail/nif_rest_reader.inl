@@ -11,7 +11,7 @@
         std::vector<Vec3> positions;
         std::vector<Triangle> triangles;
         std::uint64_t triangleHash{0};
-        // False when the shape has several skin partitions: the triangle list is then
+        // False when the shape has several skin partitions: the triangle list is then read, but
         // not compared (validation relies on vertex count and edge-length ratios).
         bool trianglesComplete{true};
         std::uint32_t partitionCount{1};
@@ -200,7 +200,7 @@
 
     // Returns false and fills `error` when the buffer is not a supported NIF or the
     // named shape is absent. The vertex data is one shape-wide buffer for all partitions.
-    // Shapes with several partitions return positions without triangles.
+    // Shapes with several partitions return no triangle hash, and no triangles when an index is out of range.
     inline bool ParseNifRestShape(const std::uint8_t* data,
                                   std::size_t size,
                                   std::string_view shapeName,
@@ -270,6 +270,7 @@
             if (!singlePartition) {
                 // Walk every partition to prove the layout is understood (the walk must
                 // end exactly at the block end).
+                bool indicesValid = true;
                 for (std::uint32_t p = 0; p < partitionCount; ++p) {
                     const auto nv = part.Read<std::uint16_t>();
                     const auto nt = part.Read<std::uint16_t>();
@@ -291,7 +292,14 @@
                     if (hasBoneIndices) part.Skip(1ull * nweights * nv);
                     part.Skip(2);              // LOD level, global vertex buffer flag
                     part.Skip(8);              // vertex descriptor
-                    part.Skip(6ull * nt);      // triangle copy
+                    // Triangle copy: its indices are shape-wide, those of the faces above belong to the partition.
+                    for (std::uint32_t t = 0; t < nt && part.ok(); ++t) {
+                        const auto a = part.Read<std::uint16_t>();
+                        const auto b = part.Read<std::uint16_t>();
+                        const auto c = part.Read<std::uint16_t>();
+                        indicesValid = indicesValid && a < vertexCount && b < vertexCount && c < vertexCount;
+                        out.triangles.push_back({a, b, c});
+                    }
                     if (!part.ok()) {
                         error = "truncated multi-partition data";
                         return false;
@@ -301,7 +309,8 @@
                     error = "unrecognized multi-partition layout";
                     return false;
                 }
-                out.triangles.clear();
+                if (!indicesValid)
+                    out.triangles.clear();
                 out.triangleHash = 0;
                 out.trianglesComplete = false;
                 return true;

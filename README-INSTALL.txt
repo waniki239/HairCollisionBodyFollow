@@ -18,6 +18,7 @@ REQUIREMENTS
   1.5.97; other SE / AE versions should work but are untested; VR is not supported).
 - 3BA body (the body shape must be named "3BA").
   Experimental, not tested in game by the author: BHUNP (body shape named "BaseShape"). Turn it off with BHUNP=0 under [Body] in the INI.
+  Experimental: UBE 2.0 (same shape name; tested in game with two hairs and one outfit). BHUNP=0 turns it off too.
   Experimental: GT SOFTBODY (body shape named "Softbody" or "GTC"). The hair collides with the current body shape; jiggle and
   dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its Scripts folder (tested). No modified FSMP is needed.
@@ -60,7 +61,7 @@ KNOWN LIMITS
 - Body edits made inside RaceMenu have not been verified (hair changes there, OBody presets, weight changes and
   armor swaps have).
 - Followers count when the game marks them as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in [Body] Shapes.
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP and UBE: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in [Body] Shapes.
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - If DCMF also morphs the same hair collision, use only one of them (DCMF's SMP patch off, or Exclude= in HCBF).
 
@@ -94,6 +95,7 @@ RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体�
   VR は非対応）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
   BHUNP（形状名「BaseShape」）にも試験的に対応（作者はゲーム内で未確認）。INI の [Body] で BHUNP=0 にすると無効になります。
+  UBE 2.0（形状名は BHUNP と同じ）にも試験的に対応。ゲーム内で髪2つと服1着で確認しました。BHUNP=0 にすると、こちらも無効になります。
   GT SOFTBODY（形状名「Softbody」か「GTC」）にも試験的に対応。髪は今の体形に当たりますが、揺れやへこみには追従しません。
 - 公式の FSMP 4.1.1（確認済み。Scripts フォルダも必要）。改造版の FSMP は不要です。
 - 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。
@@ -133,7 +135,7 @@ HairCollisionBodyFollow.dll / .ini と（あれば）Scripts\HCBFNative.pex を�
   遠くに固定されることがあります。元の全身のメッシュに戻ると、固定し直されます。
 - RaceMenu での体型の編集は未確認です（RaceMenu での髪型変更、OBody のプリセット変更、体重変化、防具の着替えは確認済み）。
 - フォロワーは、ゲームが「プレイヤーの仲間」と扱っている人が対象です。独自の仕組みを持つフォロワーは対象にならない場合があります。
-- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP は「BaseShape」、GT SOFTBODY は「Softbody」か「GTC」。後ろに数字が付いていても可）であるか、[Body] Shapes に書いてある必要があります。
+- 専用ボディ（カスタムボディ）のフォロワーでは動かない場合があります。3BA を元にした体で、形状名が「3BA」のまま（BHUNP と UBE は「BaseShape」、GT SOFTBODY は「Softbody」か「GTC」。後ろに数字が付いていても可）であるか、[Body] Shapes に書いてある必要があります。
 - 顔ファイルに焼き込まれた髪は、座る・かがむなどのポーズに追従しない場合があります。
 - DCMF も同じ髪のコリジョンを変形する場合は、どちらか一方だけを使ってください（DCMF の SMP パッチを切るか、HCBF の
   Exclude= に形状名を書く）。
