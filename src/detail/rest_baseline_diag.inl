@@ -269,8 +269,8 @@
         return false;
     }
 
-    // The unmorphed naked body (the skin of the NPC or race) with the same shape name. Null when it cannot be read or when
-    // the live Body is that body.
+    // The unmorphed naked body (the skin of the NPC or race) with the same shape name, or that name without
+    // its number. Null when it cannot be read or when the live Body is that body.
     std::shared_ptr<const NakedBody> FindNakedBody(const ShapeState& state, std::string& path)
     {
         static std::unordered_map<std::string, std::shared_ptr<const NakedBody>> s_cache;  // by path + shape name, incl. failures
@@ -284,21 +284,24 @@
         const char* model = addon->bipedModels[static_cast<std::size_t>(sex)].GetModel();
         if (!model || !*model)
             return nullptr;
-        for (const auto& variant : BuildWeightVariantPaths(NormalizeMeshPath(model))) {
-            auto [it, added] = s_cache.try_emplace(variant + "|" + state.shapeName);
-            if (added) {
-                const auto& candidate = GetRestCandidate(variant, state.shapeName);
-                if (candidate.loaded && candidate.shape.trianglesComplete && !candidate.shape.triangles.empty())
-                    it->second = std::make_shared<const NakedBody>(NakedBody{candidate.shape.positions, candidate.shape.triangles});
+        const auto variants = BuildWeightVariantPaths(NormalizeMeshPath(model));
+        for (const auto& name : NakedShapeNames(state.shapeName)) {
+            for (const auto& variant : variants) {
+                auto [it, added] = s_cache.try_emplace(variant + "|" + name);
+                if (added) {
+                    const auto& candidate = GetRestCandidate(variant, name);
+                    if (candidate.loaded && !candidate.shape.triangles.empty())
+                        it->second = std::make_shared<const NakedBody>(NakedBody{candidate.shape.positions, candidate.shape.triangles});
+                }
+                const auto& naked = it->second;
+                if (!naked)
+                    continue;
+                if (naked->triangles.size() == state.triangles.size() && naked->positions.size() == state.baselineVertices.size() &&
+                    std::memcmp(naked->positions.data(), state.baselineVertices.data(), naked->positions.size() * sizeof(Vec3)) == 0)
+                    return nullptr;
+                path = variant;
+                return naked;
             }
-            const auto& naked = it->second;
-            if (!naked)
-                continue;
-            if (naked->triangles == state.triangles && naked->positions.size() == state.baselineVertices.size() &&
-                std::memcmp(naked->positions.data(), state.baselineVertices.data(), naked->positions.size() * sizeof(Vec3)) == 0)
-                return nullptr;
-            path = variant;
-            return naked;
         }
         return nullptr;
     }

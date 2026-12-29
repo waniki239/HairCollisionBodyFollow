@@ -10,9 +10,9 @@
     std::string CurrentStatus(RE::Actor* actor)
     {
         if (!Track().selectedBodyGeometry.load(std::memory_order_acquire))
-            return std::string("NOT WORKING: no supported body found. HCBF needs a body shape named \"3BA\"") +
-                   (g_runtimeOptions.supportBhunp ? " (or \"BaseShape\" for BHUNP)" : "") +
-                   " in the worn outfit or body. See [HCBF][BODY] for the name of the current one.";
+            return std::string("NOT WORKING: no supported body found. HCBF needs a body shape named \"3BA\" (GT SOFTBODY: \"Softbody\" or \"GTC\")") +
+                   (g_runtimeOptions.supportBhunp ? " (or \"BaseShape\" for BHUNP and UBE)" : "") +
+                   " in the worn outfit or body. See [HCBF][BODY] for the name of the current one; if it is based on one of these bodies, add it to Shapes under [Body] in the INI.";
         if (!Track().initialBodyBaselineConfirmed)
             return {};
         if (Track().rebuildRequestFailed)
@@ -73,6 +73,8 @@
             return;
         Track().statusLogged = Track().statusCandidate;
         SKSE::log::info("[HCBF][STATUS] {}{}", IsPlayerTrack() ? "player: " : "", Track().statusLogged);
+        if (Track().rebuildTargets.empty())
+            LogHairShapes(actor);
         FlushLog();
     }
 

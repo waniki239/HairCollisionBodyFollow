@@ -47,6 +47,7 @@
         }
         auto* api = static_cast<hdt::PluginInterface*>(message->data);
         const auto& version = api->getVersionInfo().interfaceVersion;
+        const auto& bullet = api->getVersionInfo().bulletVersion;
         if (version.major != 2) {
             SKSE::log::error("[HCBF] FSMP Plugin API {}.{}.{} is not supported (2.x required); hair collision deformation disabled",
                              version.major, version.minor, version.patch);
@@ -59,7 +60,12 @@
         }
         hdt::PluginInterface* expected = nullptr;
         if (g_fsmpInterface.compare_exchange_strong(expected, api, std::memory_order_acq_rel)) {
-            g_checkPlayerRebuild.store(version.minor < 2, std::memory_order_release);
+            // CopyFsmpObjects reads Bullet's array by its layout, which is the same in Bullet 2.89, 3.17, 3.24 and 3.25.
+            const bool knownLayout = bullet.major == 3;
+            if (version.minor < 2 && !knownLayout)
+                SKSE::log::warn("[HCBF] FSMP uses Bullet {}.{}.{}; HCBF does not check whether FSMP rebuilt the player's physics",
+                                bullet.major, bullet.minor, bullet.patch);
+            g_checkPlayerRebuild.store(version.minor < 2 && knownLayout, std::memory_order_release);
             ConnectRebuildHeartbeat(api);
             SKSE::log::info("[HCBF] connected to FSMP Plugin API {}.{}.{}; rebuildDelayMs={}",
                             version.major, version.minor, version.patch, g_runtimeOptions.rebuildDelayMs);

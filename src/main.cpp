@@ -263,6 +263,8 @@ namespace {
         std::uint32_t rebuildDelayMs{400};
         // [Body] BHUNP: experimental, also follow a body shape named "BaseShape".
         bool supportBhunp{true};
+        // [Body] Shapes: further body shape names, in lower case.
+        std::vector<std::string> extraBodyShapes;
         // [Hair] see hair_detect.inl. Names are stored in lower case.
         bool autoDetectHair{true};
         bool fitHairToBody{true};
@@ -286,23 +288,9 @@ namespace {
     bool g_bodyInitialDumped{false};
     bool g_targetHairInitialDumped{false};
 
-    constexpr std::string_view kBhunpBodyShape = "BaseShape";
+#include "detail/body_names.inl"
 
-    bool IsPrimaryBodyShape(const std::string& name);
-
-    bool IsBodyShape(const std::string& name)
-    {
-        // Exact names only: RaceMenu overlay aliases such as "Body [Ovl0]" and "Body [SOvl0]" are
-        // not deformation sources, even when they are encountered earlier in the player tree.
-        // "BaseShape" (BHUNP, experimental) also has to pass HasTorsoBones, see InspectGeometry.
-        return name == "3BA" || (g_runtimeOptions.supportBhunp && name == kBhunpBodyShape);
-    }
-
-    bool IsPrimaryBodyShape(const std::string& name)
-    {
-        // 3BA wins over the generic BHUNP name when both are worn.
-        return name == "3BA";
-    }
+#include "detail/scene_walk.inl"
 
     // Keep the supported target set explicit. Exact matching is intentional: unrelated FSMP bodies must never
     // enter the deformation pipeline merely because their names happen to contain "colWigMid" or "BDO".
@@ -311,14 +299,6 @@ namespace {
         "_HP2BcolWigFull", "_HP2BcolWigMid", "_HP2BcolWigMini",
         "_BDO_colHFullBDO", "_BDO_colHMidBDO", "_BDO_colHMiniBDO",
     };
-
-    // NiTArray::size() leaves out empty slots. After an outfit change a node can have some, and a loop up to size() then
-    // misses its last children.
-    template <class Children>
-    std::uint32_t ChildSlots(const Children& children)
-    {
-        return std::min<std::uint32_t>(children.free_idx(), children.capacity());
-    }
 
     bool IsListedHairCollisionShape(std::string_view name) noexcept
     {
@@ -884,11 +864,11 @@ namespace {
             if (!g_initialPlayerScanWork) {
                 SKSE::log::error("[HCBF] failed to create initial player-scan work item; first Body discovery will require HCBFNative.NotifyBodyUpdated");
             } else {
-                SKSE::log::info("[HCBF] initial player-scan bridge initialized (event-driven, no polling)");
+                SKSE::log::info("[HCBF] initial player-scan bridge initialized");
             }
         }
 
-        SKSE::log::info("[HCBF] event-driven mode enabled: player Body discovery and lifecycle refresh are triggered by throttled FSMP events; explicit morph refresh is also available through HCBFNative.NotifyBodyUpdated; no persistent polling worker");
+        SKSE::log::info("[HCBF] body check enabled: runs on FSMP's events, at most every {} ms; explicit refresh is also available through HCBFNative.NotifyBodyUpdated", kConfirmedScanIntervalMs);
     }
 }
 

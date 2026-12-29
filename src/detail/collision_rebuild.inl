@@ -277,24 +277,15 @@
 
     void CollectRebuildGeometries(RE::NiAVObject* root, std::vector<RE::BSGeometry*>& out)
     {
-        std::vector<RE::NiAVObject*> stack{root};
-        std::size_t visited = 0;
-        while (!stack.empty() && visited++ < 100000) {
-            auto* object = stack.back();
-            stack.pop_back();
-            if (!object)
-                continue;
+        WalkTree(root, [&](RE::NiAVObject* object) {
             if (auto* geometry = object->AsGeometry()) {
                 const char* name = geometry->name.c_str();
                 if (IsListedHairCollisionShape(name) && !IsExcludedHairShape(name) &&
                     std::find(out.begin(), out.end(), geometry) == out.end())
                     out.push_back(geometry);
-            } else if (auto* node = object->AsNode()) {
-                const auto& children = node->GetChildren();
-                for (std::size_t i = 0; i < ChildSlots(children); ++i)
-                    stack.push_back(children[i].get());
             }
-        }
+            return false;
+        });
     }
 
     std::vector<Triangle> ReadRebuildTriangles(const RE::NiSkinPartition& skinPartition)
@@ -764,6 +755,7 @@
     // hair_detect.inl
     void DetectHairCollisions(RE::Actor* player);
     void CollectDetectedHairShapes(RE::Actor* player, std::vector<RE::BSGeometry*>& out);
+    void CheckLostHair(RE::Actor* actor);
 
     constexpr std::uint32_t kMaxRebuildsOfRevision = 12;
     constexpr std::int64_t kRebuildPauseNs = 30'000'000'000;
@@ -803,6 +795,7 @@
             AddRebuildTarget(geometry, player->GetFormID());
             Track().rebuildTargetAddedNs = SteadyNowNs();
         }
+        CheckLostHair(player);
 
         auto bodyGuard = Track().bodySnapshot.acquire();
         if (!bodyGuard || bodyGuard->trackingEpoch != g_bodyTrackingEpoch.load(std::memory_order_acquire))

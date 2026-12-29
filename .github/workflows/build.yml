@@ -20,6 +20,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Test the NIF reader
+        run: |
+          g++ -std=c++23 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+            tests/nif_rest_reader/test_nif_rest_reader.cpp -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test"
       - name: Test the following of the body
         run: |
           g++ -std=c++23 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -27,6 +32,7 @@ jobs:
           "$RUNNER_TEMP/follow"
 
   build:
+    needs: test
     runs-on: windows-2022
     timeout-minutes: 90
     steps:

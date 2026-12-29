@@ -12,16 +12,23 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 - The hair's body collision mesh is found automatically.
   Checked with dint999's Hair Pack 02 and BDO hair, KS Hairdos SMP, the Xing / Dint999 / Fuse00 RaceMenu
   hair pack and Koralina's hair. Wigs were checked with KS Hairdos SMP.
-- Works only when the body changes. There is no per-frame vertex processing.
+- The collision is recalculated only when the body changes. In between, HCBF makes a short check about four times a second.
 
 ## Requirements
 
-- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170; other SE / AE versions should work but are untested.
+- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170. Users reported that it runs on 1.5.97 and 1.7.99;
+  other SE / AE versions should work but are untested.
   VR is not supported.
-- 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. UBE, plain CBBE and male bodies are not supported.
+- 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. Plain CBBE and male bodies are
+  not supported.
+- UBE 2.0 is supported experimentally: checked in game with two dint999 hairs and one outfit. Its body uses the name of BHUNP
+  (`BaseShape`), so `BHUNP=0` turns both off.
+- GT SOFTBODY (152103) is supported experimentally. The hair collides with the shape the body has after presets, weight or outfit
+  changes, as it does with 3BA. Jiggle and dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
-  for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
+  for OBody). A collision mesh made for another body shape is fitted to your body automatically (`FitToBody=1`), so it can work
+  without rebuilding it.
 
 ## Install
 
@@ -44,7 +51,8 @@ Enabled=0                  ; 1 = detailed logs and CSV exports (restart the game
 [Mapping]
 RebuildOnWiderRestBody=1
 [Body]
-BHUNP=1                    ; experimental; 0 = only 3BA
+BHUNP=1                    ; experimental; 0 = without "BaseShape"
+Shapes=                    ; further body shape names, separated by commas
 [BodyChange]
 ProbeIntervalMs=1000       ; diagnostics only
 ConfirmWithoutNotify=1
@@ -68,12 +76,12 @@ Lines about a follower start with `<name>`.
 
 - Each body change rebuilds that character's SMP physics once, one character at a time. Depending on your setup this can be a brief hitch.
 - The hair collision follows about one second after the body change.
-- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, the hair is
-  not rebuilt. This has not been seen in testing, and the FSMP 4.2.0 development source no longer has this limit.
+- FSMP 4.1.1 rebuilds only the first skeleton it finds for the player. If that is the first-person skeleton, HCBF
+  runs `smp reset` instead, which resets the SMP physics of everybody nearby once. FSMP 4.2.0 no longer has this limit.
 - Wigs must use the head, hair, long hair, circlet or ears slot. A wig collision mesh that is visible in game is skipped;
   add its name to `Include` to use it anyway.
 - Followers: a character counts when the game marks her as the player's teammate. Followers with their own framework may not be.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP: "BaseShape", GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in `[Body] Shapes`.
 - Hair baked into an NPC's face file may not follow poses such as sitting or bending.
 - Hair without its own body collision mesh, or with head and body in one mesh, is not followed.
 - Cuirass-only body meshes can leave some collision points far from the surface until the full body returns.
@@ -92,6 +100,10 @@ Windows, MSVC, CMake, vcpkg (CommonLibSSE-NG). See `BUILD-WINDOWS.md`. Release s
 
 The variant for the FSMP fork (v0.2.x method, collision updated inside FSMP) is kept in the branch `fsmp-fork-4.1.1`.
 It is no longer developed. Older notes: `docs/DEVELOPMENT-HISTORY.md`, `docs/changelog/`.
+
+## Use of AI
+
+Most of the code and documentation was written with Claude (Anthropic's AI). The author decides what is built and tests it in game. Anything not tested is marked as such.
 
 ## License
 
