@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(HairCollisionBodyFollow VERSION 0.7.0 LANGUAGES C CXX)
+project(HairCollisionBodyFollow VERSION 0.8.0 LANGUAGES C CXX)
 
 # CommonLibSSE-NG is installed once into a shared sibling directory.
 # This project only imports the already-built static library; it does not

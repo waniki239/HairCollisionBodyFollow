@@ -530,7 +530,7 @@
     {
         std::string text;
         for (std::size_t i = 0; i < shapes.size() && i < limit; ++i) {
-            text += (text.empty() ? "'" : ", '") + std::string(shapes[i]->name.c_str()) + "' (" +
+            text += (text.empty() ? "'" : ", '") + ShapeNameInFile(shapes[i]) + "' (" +
                     std::to_string(SkinVertexCount(shapes[i])) + ")";
         }
         return text.empty() ? "none" : text;

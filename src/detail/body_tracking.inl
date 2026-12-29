@@ -46,6 +46,36 @@
         return spine && lower;
     }
 
+    const NifWornInfo& WornModelInfo(const std::string& path);  // hair_detect.inl
+
+    // The name of a shape in its file. Without this, a body that is the only shape of its model (the naked body of UBE) is
+    // not recognised.
+    std::string ShapeNameInFile(RE::BSGeometry* geometry)
+    {
+        std::string name = geometry->name.c_str();
+        auto* actor = IsAttachedModelName(name) ? CurrentActor() : nullptr;
+        auto* biped = actor ? actor->GetActorRuntimeData().biped.get() : nullptr;
+        if (!biped)
+            return name;
+        const auto* base = actor->GetActorBase();
+        const auto sex = base && base->GetSex() == RE::SEX::kMale ? RE::SEX::kMale : RE::SEX::kFemale;
+        for (std::uint32_t index = 0; index < RE::BIPED_OBJECTS::kEditorTotal; ++index) {
+            const auto& object = biped->objects[index];
+            if (!WalkTree(object.partClone.get(), [&](RE::NiAVObject* child) { return child->AsGeometry() == geometry; }))
+                continue;
+            for (const char* model : {object.part ? object.part->GetModel() : nullptr,
+                                      object.addon ? object.addon->bipedModels[static_cast<std::size_t>(sex)].GetModel() : nullptr}) {
+                if (!model || !*model)
+                    continue;
+                for (const auto& path : BuildWeightVariantPaths(NormalizeMeshPath(model))) {
+                    if (const auto& shapes = WornModelInfo(path).shapes; shapes.size() == 1 && !shapes.front().empty())
+                        return shapes.front();
+                }
+            }
+        }
+        return name;
+    }
+
     void InspectGeometry(RE::BSGeometry* geometry,
                          std::unordered_set<RE::BSGeometry*>& seen,
                          bool sampleBody,
@@ -70,7 +100,7 @@
             return;
         }
 
-        const std::string shapeName = geometry->name.c_str();
+        const std::string shapeName = ShapeNameInFile(geometry);
         if (shapeName.rfind("Body [", 0) == 0 && !IsBodyShape(shapeName) &&
             g_runtimeOptions.diagnosticsEnabled) {
             SKSE::log::info(
