@@ -600,6 +600,8 @@ static void TestBodyNames()
 {
     std::printf("body shape names\n");
     CHECK((NakedShapeNames("3BA1") == std::vector<std::string>{"3BA1", "3BA"}), "naked body of a numbered shape");
+    CHECK(IsAttachedModelName(" (46011D4A)[1]/ (460144E7) [ 1%]") && IsAttachedModelName("Torso (00000D67)[0]/Skin (00000D64) [100%]"), "attached model");
+    CHECK(!IsAttachedModelName("3BA") && !IsAttachedModelName("Body [Ovl0]") && !IsAttachedModelName(""), "ordinary names");
     CHECK((NakedShapeNames("3BA") == std::vector<std::string>{"3BA"}), "naked body of a plain shape");
     for (const auto name : {"3BA", "3BA1", "3BA12", "Softbody", "Softbody2", "GTC", "BaseShape", "BaseShape1"})
         CHECK(IsBodyShape(name), "%s", name);

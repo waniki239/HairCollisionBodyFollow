@@ -290,13 +290,13 @@
                 auto [it, added] = s_cache.try_emplace(variant + "|" + name);
                 if (added) {
                     const auto& candidate = GetRestCandidate(variant, name);
-                    if (candidate.loaded && candidate.shape.trianglesComplete && !candidate.shape.triangles.empty())
+                    if (candidate.loaded && !candidate.shape.triangles.empty())
                         it->second = std::make_shared<const NakedBody>(NakedBody{candidate.shape.positions, candidate.shape.triangles});
                 }
                 const auto& naked = it->second;
                 if (!naked)
                     continue;
-                if (naked->triangles == state.triangles && naked->positions.size() == state.baselineVertices.size() &&
+                if (naked->triangles.size() == state.triangles.size() && naked->positions.size() == state.baselineVertices.size() &&
                     std::memcmp(naked->positions.data(), state.baselineVertices.data(), naked->positions.size() * sizeof(Vec3)) == 0)
                     return nullptr;
                 path = variant;

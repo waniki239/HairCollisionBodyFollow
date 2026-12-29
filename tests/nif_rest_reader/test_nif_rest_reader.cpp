@@ -223,8 +223,9 @@ static void TestMadeUpNifs()
         for (std::size_t i = 0; i < std::min(shape.positions.size(), kPositions.size()); ++i)
             CHECK(shape.positions[i].x == kPositions[i].x && shape.positions[i].y == kPositions[i].y &&
                       shape.positions[i].z == kPositions[i].z, "vertex %zu", i);
-        CHECK(shape.trianglesComplete == (partitions == 1), "triangles only with one partition");
-        CHECK(shape.triangles == (partitions == 1 ? kTriangles : std::vector<Triangle>{}), "triangle list");
+        CHECK(shape.trianglesComplete == (partitions == 1), "hash only with one partition");
+        CHECK(shape.triangles == std::vector<Triangle>(kTriangles.begin(), kTriangles.begin() +
+                  static_cast<std::ptrdiff_t>(kTriangles.size() / partitions * partitions)), "triangle list");
         CHECK(partitions != 1 || shape.triangleHash == HashTriangleList(kTriangles), "hash");
 
         NifWornInfo info;
@@ -256,6 +257,9 @@ static void TestMadeUpNifs()
         const auto bytes = MakeNif("3BA", 1, 100, {triangle});
         CHECK(!ParseNifRestShape(bytes.data(), bytes.size(), "3BA", bad, error), "triangle past the last vertex accepted");
     }
+    const auto pastInPartitions = MakeNif("3BA", 2, 100, {Triangle{0, 1, 2}, Triangle{past, 0, 1}});
+    CHECK(ParseNifRestShape(pastInPartitions.data(), pastInPartitions.size(), "3BA", bad, error) && bad.triangles.empty(),
+          "several partitions with a triangle past the last vertex");
     const auto mismatch = MakeNif("3BA", 1, 100, kTriangles, -1);
     CHECK(!ParseNifRestShape(mismatch.data(), mismatch.size(), "3BA", bad, error), "wrong vertex count accepted");
 

@@ -19,6 +19,13 @@
         return names;
     }
 
+    // The game renames what it attaches for a worn model: " (46011D4A)[1]/ (460144E7) [ 1%]", with the armor addon, the armor and
+    // the weight. When the model holds only one shape, that is the shape itself.
+    bool IsAttachedModelName(std::string_view name)
+    {
+        return name.ends_with("%]") && name.find(")[") != std::string_view::npos && name.find("]/") != std::string_view::npos;
+    }
+
     bool IsPrimaryBodyShape(std::string_view name)
     {
         // Exact names. They win over all others when both are worn.
