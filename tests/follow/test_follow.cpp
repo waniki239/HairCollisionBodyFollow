@@ -599,6 +599,8 @@ static void TestBadInput()
 static void TestBodyNames()
 {
     std::printf("body shape names\n");
+    CHECK((NakedShapeNames("3BA1") == std::vector<std::string>{"3BA1", "3BA"}), "naked body of a numbered shape");
+    CHECK((NakedShapeNames("3BA") == std::vector<std::string>{"3BA"}), "naked body of a plain shape");
     for (const auto name : {"3BA", "3BA1", "3BA12", "Softbody", "Softbody2", "GTC", "BaseShape", "BaseShape1"})
         CHECK(IsBodyShape(name), "%s", name);
     for (const auto name : {"", "1", "3", "3B", "3BA_Vagina", "3BA_Anus", "3BA 1", "Body [Ovl0]", "Body [SOvl0]", "BaseShapeVagina2", "Hands", "Feet",

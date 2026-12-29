@@ -10,6 +10,15 @@
         return last == std::string_view::npos ? name : name.substr(0, last + 1);
     }
 
+    // The names under which the naked body of an outfit's body is looked for: the skin of "3BA1" is still called "3BA".
+    std::vector<std::string> NakedShapeNames(std::string_view name)
+    {
+        std::vector<std::string> names{std::string(name)};
+        if (const auto base = WithoutNumber(name); base != name)
+            names.emplace_back(base);
+        return names;
+    }
+
     bool IsPrimaryBodyShape(std::string_view name)
     {
         // Exact names. They win over all others when both are worn.
