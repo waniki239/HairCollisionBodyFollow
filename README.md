@@ -16,18 +16,19 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
 
 ## Requirements
 
-- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170. A user reported that it runs on 1.5.97;
+- Skyrim SE / AE with SKSE and Address Library. Tested on 1.6.1170. Users reported that it runs on 1.5.97 and 1.7.99;
   other SE / AE versions should work but are untested.
   VR is not supported.
 - 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. Plain CBBE and male bodies are
   not supported.
-- UBE 2.0 is supported experimentally: checked in game with one hair (dint999 BDO) and one outfit, naked and dressed. Its body uses
-  the name of BHUNP (`BaseShape`), so `BHUNP=0` turns both off.
+- UBE 2.0 is supported experimentally: checked in game with two dint999 hairs and one outfit. Its body uses the name of BHUNP
+  (`BaseShape`), so `BHUNP=0` turns both off.
 - GT SOFTBODY (152103) is supported experimentally. The hair collides with the shape the body has after presets, weight or outfit
   changes, as it does with 3BA. Jiggle and dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
 - Best results: build the hair's body collision mesh and the body in BodySlide with the same preset (zeroed sliders
-  for OBody). A collision mesh built for another shape is fitted to the body automatically (`FitToBody=1`).
+  for OBody). A collision mesh made for another body shape is fitted to your body automatically (`FitToBody=1`), so it can work
+  without rebuilding it.
 
 ## Install
 

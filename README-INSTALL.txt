@@ -18,7 +18,7 @@ REQUIREMENTS
   1.5.97; other SE / AE versions should work but are untested; VR is not supported).
 - 3BA body (the body shape must be named "3BA").
   Experimental, not tested in game by the author: BHUNP (body shape named "BaseShape"). Turn it off with BHUNP=0 under [Body] in the INI.
-  Experimental: UBE 2.0 (same shape name; tested in game with one hair and one outfit). BHUNP=0 turns it off too.
+  Experimental: UBE 2.0 (same shape name; tested in game with two hairs and one outfit). BHUNP=0 turns it off too.
   Experimental: GT SOFTBODY (body shape named "Softbody" or "GTC"). The hair collides with the current body shape; jiggle and
   dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its Scripts folder (tested). No modified FSMP is needed.
@@ -95,7 +95,7 @@ RaceMenu で選んだ SMP 髪と SMP ウィッグ（装備品）のうち、体�
   VR は非対応）
 - 3BA ボディ（ボディの形状名が「3BA」であること）
   BHUNP（形状名「BaseShape」）にも試験的に対応（作者はゲーム内で未確認）。INI の [Body] で BHUNP=0 にすると無効になります。
-  UBE 2.0（形状名は BHUNP と同じ）にも試験的に対応。ゲーム内で髪1つと服1着で確認しました。BHUNP=0 にすると、こちらも無効になります。
+  UBE 2.0（形状名は BHUNP と同じ）にも試験的に対応。ゲーム内で髪2つと服1着で確認しました。BHUNP=0 にすると、こちらも無効になります。
   GT SOFTBODY（形状名「Softbody」か「GTC」）にも試験的に対応。髪は今の体形に当たりますが、揺れやへこみには追従しません。
 - 公式の FSMP 4.1.1（確認済み。Scripts フォルダも必要）。改造版の FSMP は不要です。
 - 髪のコリジョンと体は、BodySlide で同じプリセットで作るのが理想です（OBody を使う場合はゼロスライダー）。

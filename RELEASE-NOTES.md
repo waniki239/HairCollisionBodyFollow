@@ -4,12 +4,13 @@
 - Experimental: the body of GT SOFTBODY is followed like 3BA (shapes `Softbody` and `GTC`), so SMP hair made for 3BA collides with
   the current body shape. Jiggle and dents of the soft body are not followed. Checked in game with its CBBE version only.
 - Experimental: UBE 2.0. Its naked body was not found, because the game renames a body that is the only shape of its file; now HCBF
-  reads the name from the file. Checked in game with one hair and one outfit, naked and dressed. `[Body] BHUNP=0` turns it off too.
+  reads the name from the file. Checked in game with two dint999 hairs and one outfit. `[Body] BHUNP=0` turns it off too.
 - Outfits whose body is named with a number at the end, such as `3BA1` or `BaseShape1`, are followed too. Until now the hair
   collision did not follow the body while such an outfit was worn.
 - New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
 - The log warns (`[HCBF][CHECK]`) when a hair collision is on the character but not followed, and lists the shapes of the hair when
   none can be used. `[HCBF][BODY]` lists the largest shapes of an unsupported body or outfit; since v0.6.1 it could be missing.
+- Checked in game on 1.6.1170 with FSMP 4.2.0 beta 2: body and outfit changes, numbered bodies, auto-detected hair, loading a save.
 - Documentation corrected and use of AI stated in the README. The NIF reader and the calculations are now tested automatically.
 
 ## Changes in v0.6.4
@@ -92,7 +93,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 reported working; no VR), 3BA body (BHUNP, UBE 2.0 and GT SOFTBODY experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 and 1.7.99 reported working; no VR), 3BA body (BHUNP, UBE 2.0 and GT SOFTBODY experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
 
 ## Known limitations
 - Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.
