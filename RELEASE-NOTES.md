@@ -3,6 +3,8 @@
 ## Changes in v0.7.0
 - Experimental: the body of GT SOFTBODY is followed like 3BA (shapes `Softbody` and `GTC`), so SMP hair made for 3BA collides with
   the current body shape. Jiggle and dents of the soft body are not followed. Checked in game with its CBBE version only.
+- Experimental: UBE 2.0. Its naked body was not found, because the game renames a body that is the only shape of its file; now HCBF
+  reads the name from the file. Checked in game with one hair and one outfit, naked and dressed. `[Body] BHUNP=0` turns it off too.
 - Outfits whose body is named with a number at the end, such as `3BA1` or `BaseShape1`, are followed too. Until now the hair
   collision did not follow the body while such an outfit was worn.
 - New INI entry `[Body] Shapes=`: further body shape names, for bodies and outfits that use another name.
@@ -90,7 +92,7 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
   advantage any more and will not be updated.
 
 ## Requirements
-- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 reported working; no VR), 3BA body (BHUNP experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
+- Skyrim SE / AE + SKSE + Address Library (tested on 1.6.1170; 1.5.97 reported working; no VR), 3BA body (BHUNP, UBE 2.0 and GT SOFTBODY experimental), official FSMP 4.1.1 (tested; 4.2.0 beta 2 works too).
 
 ## Known limitations
 - Each body change rebuilds that character's SMP physics once, which can be a brief hitch depending on your setup.
@@ -101,7 +103,8 @@ Replace `HairCollisionBodyFollow.dll` and `.ini`. With the old INI the defaults 
 - Cuirass-only (partial) body meshes can leave some collision points far from the surface until the full body returns.
 - Body edits made inside RaceMenu are unverified (changing the hair there works).
 - Followers with their own framework may not be recognised, if the game does not mark them as teammates.
-- Followers with a custom body may not work: the body must be based on 3BA and its shape must still be named "3BA" (BHUNP: "BaseShape").
+- Followers with a custom body may not work: the body must be based on 3BA and its shape must be named "3BA" (BHUNP and UBE: "BaseShape",
+  GT SOFTBODY: "Softbody" or "GTC"), with or without a number at the end, or be listed in `[Body] Shapes`.
 - Hair baked into an NPC's face file by SMP Hair Auto: the collision follows the body shape, but is tied to one bone (Spine2). It does
   not follow the arms or the waist, so hair can sink in there when the NPC moves.
 - The hair collision follows the body, not the outfit. Hair can sink into armour that stands off the skin, such as a thick breastplate.

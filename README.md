@@ -20,7 +20,9 @@ It works with **official FSMP**; no modified FSMP and no MOD cooperation is need
   other SE / AE versions should work but are untested.
   VR is not supported.
 - 3BA body. BHUNP is experimental: checked against its meshes, not tested in game by the author. Plain CBBE and male bodies are
-  not supported. UBE is not supported officially: its body uses the name of BHUNP and may work, but nobody has confirmed it.
+  not supported.
+- UBE 2.0 is supported experimentally: checked in game with one hair (dint999 BDO) and one outfit, naked and dressed. Its body uses
+  the name of BHUNP (`BaseShape`), so `BHUNP=0` turns both off.
 - GT SOFTBODY (152103) is supported experimentally. The hair collides with the shape the body has after presets, weight or outfit
   changes, as it does with 3BA. Jiggle and dents of the soft body are not followed.
 - Official FSMP 4.1.1 with its scripts (tested). 4.2.0 beta 2 works too.
